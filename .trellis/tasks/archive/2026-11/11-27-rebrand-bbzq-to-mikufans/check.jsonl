@@ -1,0 +1,15 @@
+{"file": ".trellis/mainline.md", "reason": "项目方向、现有兼容边界及任务连续性"}
+{"file": ".trellis/spec/trellis-plus/index.md", "reason": "项目共享规范索引"}
+{"file": ".trellis/spec/trellis-plus/development-principles.md", "reason": "保留用户设置、上游出处与范围约束"}
+{"file": ".trellis/spec/trellis-plus/android-conventions.md", "reason": "Android、LSPosed 入口及跨进程设置契约"}
+{"file": ".trellis/spec/trellis-plus/development.md", "reason": "Android 构建、签名与设备验证"}
+{"file": ".trellis/spec/trellis-plus/ui-validation.md", "reason": "原生界面、图标和无障碍验证"}
+{"file": ".trellis/spec/trellis-plus/review-and-archive.md", "reason": "提交前审阅与归档要求"}
+{"file": ".trellis/spec/guides/index.md", "reason": "项目思考指南入口"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨界面、注册、存储及构建的影响分析"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "变更常量与重复品牌内容前的搜索规范"}
+{"file": ".trellis/tasks/archive/2026-11/11-27-rebrand-bbzq-to-mikufans/research/brand-inventory.md", "reason": "当前品牌使用点、兼容性边界与交叉任务"}
+{"file": ".trellis/tasks/archive/2026-11/11-27-rebrand-bbzq-to-mikufans/research/logo-concept.md", "reason": "用户确认的视觉方向、概念图与生成记录"}
+{"file": ".trellis/tasks/archive/2026-11/11-27-rebrand-bbzq-to-mikufans/design.md", "reason": "用户确认的 Logo 构图和兼容约束"}
+{"file": ".trellis/tasks/archive/2026-11/11-27-rebrand-bbzq-to-mikufans/research/logo-vector-size.md", "reason": "核对图标矢量化质量、打包体积及兼容限制"}
+{"file": ".trellis/tasks/archive/2026-11/11-27-rebrand-bbzq-to-mikufans/research/rebrand-verification.md", "reason": "核对实现、设备验证证据与剩余限制"}

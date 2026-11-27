@@ -1,0 +1,28 @@
+{
+  "id": "rebrand-bbzq-to-mikufans",
+  "name": "rebrand-bbzq-to-mikufans",
+  "title": "将 BBZQ 统一更名为 Mikufans",
+  "description": "规划应用文案、界面、标识及源码命名的品牌更新，并保护现有兼容性。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "kishidan",
+  "assignee": "kishidan",
+  "createdAt": "2026-11-27",
+  "completedAt": "2026-11-27",
+  "branch": "magical-mirai",
+  "base_branch": "magical-mirai",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "work_commit": "385cb547dbcf26320a5e8a5a1d3e14c13574108d"
+  }
+}
