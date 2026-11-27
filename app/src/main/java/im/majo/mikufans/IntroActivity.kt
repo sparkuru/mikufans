@@ -3,10 +3,12 @@
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -19,10 +21,11 @@ class IntroActivity : Activity() {
         val versionName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName
         }.getOrDefault("unknown")
+        val backgroundColor = Color.parseColor("#F6F7F8")
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F6F7F8"))
+            setBackgroundColor(backgroundColor)
             setPadding(dp(20), dp(24), dp(20), dp(24))
             addView(createTitle())
             addView(createCard(getString(R.string.intro_module_title), getString(R.string.intro_module_body, versionName)))
@@ -40,14 +43,14 @@ class IntroActivity : Activity() {
             )
             addView(
                 createCard(
-                    "功能开关",
-                    "跳过视频广告位于 BBZQ 设置页的“播放净化”分组；开启后进入视频会提示广告片段加载结果。",
+                    getString(R.string.intro_features_title),
+                    getString(R.string.intro_features_body),
                 ),
             )
             addView(
                 createCard(
-                    "打开 BBZQ 设置",
-                    "也可以直接从这里进入设置页调整所有功能开关。",
+                    getString(R.string.intro_open_settings_title),
+                    getString(R.string.intro_open_settings_body),
                 ) {
                     startActivity(Intent(this@IntroActivity, SettingsActivity::class.java))
                 },
@@ -60,18 +63,57 @@ class IntroActivity : Activity() {
             )
         }
 
-        setContentView(
-            ScrollView(this).apply {
-                setBackgroundColor(Color.parseColor("#F6F7F8"))
-                addView(
-                    content,
-                    ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ),
-                )
-            },
-        )
+        val scrollView = ScrollView(this).apply {
+            setBackgroundColor(backgroundColor)
+            addView(
+                content,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+        setContentView(scrollView)
+        configureSystemBarAppearance(backgroundColor, backgroundColor)
+        applyWindowInsets(scrollView)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyWindowInsets(root: ScrollView) {
+        val paddingLeft = root.paddingLeft
+        val paddingTop = root.paddingTop
+        val paddingRight = root.paddingRight
+        val paddingBottom = root.paddingBottom
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val safeInsets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                intArrayOf(safe.left, safe.top, safe.right, safe.bottom)
+            } else {
+                val left = insets.systemWindowInsetLeft
+                val top = insets.systemWindowInsetTop
+                val right = insets.systemWindowInsetRight
+                val bottom = insets.systemWindowInsetBottom
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val cutout = insets.displayCutout
+                    intArrayOf(
+                        maxOf(left, cutout?.safeInsetLeft ?: 0),
+                        maxOf(top, cutout?.safeInsetTop ?: 0),
+                        maxOf(right, cutout?.safeInsetRight ?: 0),
+                        maxOf(bottom, cutout?.safeInsetBottom ?: 0),
+                    )
+                } else {
+                    intArrayOf(left, top, right, bottom)
+                }
+            }
+            root.setPadding(
+                paddingLeft + safeInsets[0],
+                paddingTop + safeInsets[1],
+                paddingRight + safeInsets[2],
+                paddingBottom + safeInsets[3],
+            )
+            insets
+        }
+        root.requestApplyInsets()
     }
 
     private fun createTitle(): TextView {
@@ -92,6 +134,9 @@ class IntroActivity : Activity() {
             if (onClick != null) {
                 isClickable = true
                 isFocusable = true
+                val attrs = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
+                foreground = attrs.getDrawable(0)
+                attrs.recycle()
                 setOnClickListener { onClick() }
             }
             layoutParams = ViewGroup.MarginLayoutParams(
@@ -104,7 +149,7 @@ class IntroActivity : Activity() {
             addView(TextView(this@IntroActivity).apply {
                 text = title
                 textSize = 15f
-                setTextColor(Color.parseColor("#FB7299"))
+                setTextColor(Color.parseColor("#C52E60"))
             })
             addView(TextView(this@IntroActivity).apply {
                 text = body

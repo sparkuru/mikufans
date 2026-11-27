@@ -20,5 +20,5 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
-# Xposed loads this class by name from assets/xposed_init.
--keep class im.majo.mikufans.BbzqModule { *; }
+# libxposed loads this class by name from META-INF/xposed/java_init.list.
+-keep class im.majo.mikufans.MikufansModule { *; }

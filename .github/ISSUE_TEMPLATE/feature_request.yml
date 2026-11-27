@@ -15,7 +15,7 @@ body:
     id: proposal
     attributes:
       label: 你希望的方案
-      description: 你希望 BBZQ 怎么做？
+      description: 你希望 mikufans 怎么做？
       placeholder: 例如：希望增加一个开关 / 一个选项 / 一个自动处理逻辑
     validations:
       required: true

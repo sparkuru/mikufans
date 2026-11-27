@@ -58,11 +58,13 @@ class ShareHook(env: RoamingEnv) : BaseRoamingHook(env) {
             val target = param.thisObject ?: return@hookAfterMethod
             if (target.getObjectField("title") == BILI_TITLE) {
                 target.setObjectField("title", target.getObjectField("content"))
-                target.setObjectField("content", BBZQ_SHARE_TEXT)
+                target.setObjectField("content", ShareBranding.SIGNATURE)
             }
             (target.getObjectField("content") as? String)
-                ?.takeIf { it.startsWith(WATCHED_PREFIX) }
-                ?.let { target.setObjectField("content", "$it\n$BBZQ_SHARE_TEXT") }
+                ?.let { content ->
+                    val branded = ShareBranding.brandWatchedContent(content)
+                    if (branded != content) target.setObjectField("content", branded)
+                }
         }
         return count
     }
@@ -190,11 +192,10 @@ class ShareHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (transformAv && args.size > 2) {
             if (args.getOrNull(1) == BILI_TITLE) {
                 args[1] = args[2]
-                args[2] = BBZQ_SHARE_TEXT
+                args[2] = ShareBranding.SIGNATURE
             }
             (args.getOrNull(2) as? String)
-                ?.takeIf { it.startsWith(WATCHED_PREFIX) && !it.contains(BBZQ_SHARE_TEXT) }
-                ?.let { args[2] = "$it\n$BBZQ_SHARE_TEXT" }
+                ?.let { args[2] = ShareBranding.brandWatchedContent(it) }
         }
     }
 
@@ -240,8 +241,6 @@ class ShareHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
     private companion object {
         private const val BILI_TITLE = "\u54d4\u54e9\u54d4\u54e9"
-        private const val BBZQ_SHARE_TEXT = "\u7531 BBZQ \u5206\u4eab"
-        private const val WATCHED_PREFIX = "\u5df2\u89c2\u770b"
     }
 }
 

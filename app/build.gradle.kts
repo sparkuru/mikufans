@@ -64,7 +64,7 @@ apksign {
 apktransform {
     copy {
         when (it.buildType) {
-            "release" -> file("${it.name}/bbzq_v${releaseName}-${releaseCode}.apk")
+            "release" -> file("${it.name}/mikufans_v${releaseName}-${releaseCode}.apk")
             else -> null
         }
     }

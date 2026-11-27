@@ -151,7 +151,7 @@ object SkipVideoAdState {
                 loadingSegmentRequests.remove(requestKey)
             }
         }.apply {
-            name = "BBZQ-SkipVideoAdMarker"
+            name = "mikufans-SkipVideoAdMarker"
             isDaemon = true
             start()
         }

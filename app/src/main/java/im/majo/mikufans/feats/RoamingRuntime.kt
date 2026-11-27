@@ -52,9 +52,9 @@ object RoamingRuntime {
         )
         val processScope = resolveProcessScope(packageName, processName)
 
-        env.log("BBZQ runtime starting for $packageName/$processName")
+        env.log("mikufans runtime starting for $packageName/$processName")
         if (processScope == ProcessScope.UNSUPPORTED) {
-            env.log("BBZQ runtime skipped for unsupported process $processName")
+            env.log("mikufans runtime skipped for unsupported process $processName")
             return
         }
 
@@ -104,7 +104,7 @@ object RoamingRuntime {
                 .onFailure { env.log("Hook failed: ${hook.javaClass.simpleName}", it) }
         }
 
-        env.log("BBZQ runtime installed ${hooks.size} hook(s)")
+        env.log("mikufans runtime installed ${hooks.size} hook(s)")
     }
 
     private fun resolveProcessScope(packageName: String, processName: String): ProcessScope {

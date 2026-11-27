@@ -2,7 +2,7 @@ package im.majo.mikufans
 
 import android.app.Application
 
-class BbzqApplication : Application() {
+class MikufansApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ModuleRemotePreferences.init(this)

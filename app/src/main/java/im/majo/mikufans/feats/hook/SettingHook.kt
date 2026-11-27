@@ -51,7 +51,7 @@ class SettingHook(env: RoamingEnv) : BaseRoamingHook(env) {
         env.hookAfter(method) { param ->
             param.thisObject?.let { fragment ->
                 runCatching { injectEntry(fragment) }
-                    .onFailure { log("Failed to inject BBZQ settings entry", it) }
+                    .onFailure { log("Failed to inject mikufans settings entry", it) }
             }
         }
         return 1
@@ -66,7 +66,7 @@ class SettingHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
         val entry = createPreference(fragment, activity) ?: return
         group.callMethod("addPreference", entry)
-        log("Injected BBZQ settings entry into ${fragment.javaClass.name}")
+        log("Injected mikufans settings entry into ${fragment.javaClass.name}")
     }
 
     private fun createPreference(fragment: Any, activity: Activity): Any? {
@@ -136,7 +136,7 @@ class SettingHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private companion object {
         private const val ENTRY_KEY = "bbzq_settings"
         private const val ENTRY_TITLE = "高级设置"
-        private const val ENTRY_SUMMARY = "BBZQ 设置"
+        private const val ENTRY_SUMMARY = "mikufans 设置"
         private const val WIDE_BASE_FRAGMENT = "com.bilibili.p4439app.preferences.fragment.BaseWidePreferenceFragment"
 
         private val TARGET_GROUP_KEYS = arrayOf(

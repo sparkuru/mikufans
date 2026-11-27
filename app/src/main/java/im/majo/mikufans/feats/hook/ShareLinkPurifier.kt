@@ -61,7 +61,7 @@ internal object ShareLinkPurifier {
         }
 
         appendAllowedQuery(target, builder)
-        builder.appendQueryParameter(UNIQUE_KEY, BBZQ_UNIQUE_KEY)
+        builder.appendQueryParameter(UNIQUE_KEY, SHARE_UNIQUE_KEY)
         return builder.build().toString()
     }
 
@@ -124,7 +124,7 @@ internal object ShareLinkPurifier {
     private const val BV_MASK = 2251799813685247L
     private const val BV_XOR = 23442827791579L
     private const val UNIQUE_KEY = "unique_k"
-    private const val BBZQ_UNIQUE_KEY = "2333"
+    private const val SHARE_UNIQUE_KEY = "2333"
     private const val START_PROGRESS = "start_progress"
     private const val TIME = "t"
 

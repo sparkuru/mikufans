@@ -10,9 +10,9 @@ The current settings UI uses native Android Views. [`SettingsActivity.kt`](../..
 
 ## Module, process, and hook registration
 
-[`java_init.list`](../../../app/src/main/resources/META-INF/xposed/java_init.list) names `im.majo.mikufans.BbzqModule`; [`module.prop`](../../../app/src/main/resources/META-INF/xposed/module.prop) specifies a minimum libxposed API of 102, a target API of 102, and static scope. The target is not a maximum; API versions above 102 have not been independently verified. [`scope.list`](../../../app/src/main/resources/META-INF/xposed/scope.list) lists four target packages, including `com.bilibili.app.in`. Treat this as configured scope, not proof that every feature is compatible with every listed host.
+[`java_init.list`](../../../app/src/main/resources/META-INF/xposed/java_init.list) names `im.majo.mikufans.MikufansModule`; [`module.prop`](../../../app/src/main/resources/META-INF/xposed/module.prop) specifies a minimum libxposed API of 102, a target API of 102, and static scope. The target is not a maximum; API versions above 102 have not been independently verified. [`scope.list`](../../../app/src/main/resources/META-INF/xposed/scope.list) lists four target packages, including `com.bilibili.app.in`. Treat this as configured scope, not proof that every feature is compatible with every listed host.
 
-[`BbzqModule.kt`](../../../app/src/main/java/im/majo/mikufans/BbzqModule.kt) checks target package and process, starts the runtime after application attachment or through the current application, and uses atomic guards against repeated startup. When changing supported targets, review the scope file, `BbzqModule` target set, [`ModuleSettingsProvider.kt`](../../../app/src/main/java/im/majo/mikufans/ModuleSettingsProvider.kt) caller allowlist, and [`AndroidManifest.xml`](../../../app/src/main/AndroidManifest.xml) package queries together.
+[`MikufansModule.kt`](../../../app/src/main/java/im/majo/mikufans/MikufansModule.kt) checks target package and process, starts the runtime after application attachment or through the current application, and uses atomic guards against repeated startup. When changing supported targets, review the scope file, `MikufansModule` target set, [`ModuleSettingsProvider.kt`](../../../app/src/main/java/im/majo/mikufans/ModuleSettingsProvider.kt) caller allowlist, and [`AndroidManifest.xml`](../../../app/src/main/AndroidManifest.xml) package queries together.
 
 [`RoamingRuntime.kt`](../../../app/src/main/java/im/majo/mikufans/feats/RoamingRuntime.kt) places factories in main, `:web`, or `:download` process lists and ignores unsupported processes. Feature hooks extend `BaseRoamingHook` and implement `startHook()`; [`ShareHook.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/ShareHook.kt) shows registration in both main and web scopes and counts resolved methods. Put a new hook in the process where its target actually runs, and reuse [`Reflect.kt`](../../../app/src/main/java/im/majo/mikufans/feats/Reflect.kt) and [`Api102Hook.kt`](../../../app/src/main/java/im/majo/mikufans/feats/Api102Hook.kt) where they fit.
 
@@ -27,12 +27,12 @@ Apply this contract when changing the libxposed API 102 hook boundary, host clas
 #### 2. Signatures
 
 - `RoamingEnv.hookBefore`, `hookAfter`, and `replace` accept `Executable`; `Method` and `Constructor<*>` are compatible with that type on the app's supported API levels.
-- `BbzqModule.onPackageLoaded(PackageLoadedParam)` starts the host runtime once, choosing the application class loader and then the framework default on API 29+ or `Context.classLoader` below 29 when needed.
+- `MikufansModule.onPackageLoaded(PackageLoadedParam)` starts the host runtime once, choosing the application class loader and then the framework default on API 29+ or `Context.classLoader` below 29 when needed.
 - `SettingsActivity` routes both its API 33+ `OnBackInvokedCallback` and its older `onBackPressed()` path through the same navigation handler.
 
 #### 3. Contracts
 
-Keep the app minimum at API 26 and the module's libxposed minimum at API 102 unless the user approves a support-policy change. Do not assume the host class loader is always the module class loader or invoke `PackageLoadedParam.getDefaultClassLoader()` below API 29. On API 33+ the activity registers the system Back callback and unregisters it on destruction; on older systems the legacy callback remains necessary. The hidden-features page returns to settings root, while other pages finish. System-bar and display-cutout insets use the API 30 interface on API 30+, the available legacy interfaces on API 26–29, and cutout safety values only on API 28+.
+Keep the app minimum at API 26 and the module's libxposed minimum at API 102 unless the user approves a support-policy change. Do not assume the host class loader is always the module class loader or invoke `PackageLoadedParam.getDefaultClassLoader()` below API 29. On API 33+ the activity registers the system Back callback and unregisters it on destruction; on older systems the legacy callback remains necessary. The hidden-features page returns to settings root, while other pages finish. The intro and settings pages apply system-bar and display-cutout insets on all four sides using the API 30 interface on API 30+, the available legacy interfaces on API 26–29, and cutout safety values only on API 28+. Calculate each application from the original padding so repeated inset dispatch does not accumulate. The shared system-bar appearance helper requests dark status icons for these light surfaces after the decor attaches; API 26–29 uses the legacy flags. On API 26–34 in system night mode it uses a dark navigation bar with light navigation icons, since Android 11 gesture navigation can otherwise render a white handle on the light surface.
 
 #### 4. Validation and error matrix
 
@@ -43,6 +43,10 @@ Keep the app minimum at API 26 and the module's libxposed minimum at API 102 unl
 | API 29+ application class loader is unavailable | Use the framework default class loader. |
 | API 33+ system Back is invoked | Run the same page-specific action as the legacy Back path. |
 | API 26–27 window insets | Use available system-window insets without accessing display-cutout APIs. |
+| A display cutout or system bar occupies a side in landscape | Keep intro and settings content and toolbar actions inside that side's safe inset. |
+| Insets are dispatched again | Recalculate from the original padding instead of adding the same inset repeatedly. |
+| API 30+ decor is not yet attached | Apply the system-bar icon appearance once the decor attaches. |
+| API 26–34 system night mode | Keep navigation controls visible against a dark navigation bar; preserve the light page and dark status icons. |
 
 #### 5. Good / base / bad cases
 
@@ -50,7 +54,7 @@ Good: an API 35 or API 36 gesture returns from hidden features to settings root.
 
 #### 6. Tests required
 
-Run `lintDebug`, `testDebugUnitTest`, and `assembleDebug`; inspect the generated APK's minSdk and packaged module metadata. Exercise settings Back and visible insets on available older and newer devices, and verify module startup plus the changed host path on the target host. Record untested API versions, cutout devices, hot reload, and individual hook paths explicitly; an Android 16 edge-gesture result does not prove all predictive animations or API 26–29 compatibility.
+Run `lintDebug`, `testDebugUnitTest`, and `assembleDebug`; inspect the generated APK's minSdk and packaged module metadata. Exercise the intro and settings pages in portrait and landscape where a cutout or side navigation bar is available, including system-bar contrast, repeated inset dispatch, large fonts, and settings Back. Verify module startup plus the changed host path on the target host. Record untested API versions, cutout devices, hot reload, and individual hook paths explicitly; an Android 16 edge-gesture result does not prove all predictive animations or API 26–29 compatibility.
 
 #### 7. Wrong vs correct
 
@@ -127,6 +131,6 @@ No application SQL, ORM, or migration convention has been established by the cur
 
 ## Errors and verification
 
-`RoamingRuntime` wraps each constructed hook's `startHook()` call in `runCatching`, logs failures, and continues with later hooks. Factory construction happens outside that catch. The runtime's final installed count is the number of factories selected, not a confirmation that every target method was found or every hook succeeded. `BbzqModule` logs ordinary runtime messages at INFO and messages with throwables at WARN using the `BBZQ` tag; remote synchronization failures also use a warning.
+`RoamingRuntime` wraps each constructed hook's `startHook()` call in `runCatching`, logs failures, and continues with later hooks. Factory construction happens outside that catch. The runtime's final installed count is the number of factories selected, not a confirmation that every target method was found or every hook succeeded. `MikufansModule` logs ordinary runtime messages at INFO and messages with throwables at WARN using the `mikufans` tag; remote synchronization failures also use a warning.
 
 `Api102Hook` sets callback interception to `ExceptionMode.PASSTHROUGH`, so initialization isolation does not imply that exceptions during later hook callbacks are isolated. Handle expected failures at the actual boundary, retain actionable context without secrets, and avoid reporting a skipped or missing target as success. For behavior changes, combine the applicable build checks with host version, module enablement and scope, the changed user action, resulting state, and relevant sanitized logs; document anything that could not be verified.

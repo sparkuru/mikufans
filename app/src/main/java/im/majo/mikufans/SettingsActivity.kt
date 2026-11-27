@@ -53,9 +53,10 @@ class SettingsActivity : Activity() {
                 )
             },
         ).createScrollView()
+        val backgroundColor = Color.parseColor("#F6F7F8")
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F6F7F8"))
+            setBackgroundColor(backgroundColor)
             addView(toolbar)
             addView(
                 content,
@@ -67,6 +68,7 @@ class SettingsActivity : Activity() {
         }
 
         setContentView(root)
+        configureSystemBarAppearance(Color.WHITE, backgroundColor)
         applyWindowInsets(root, toolbar, content)
     }
 
@@ -108,7 +110,7 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.WHITE)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(16), dp(4), dp(16), dp(4))
             elevation = dp(2).toFloat()
 
             addView(TextView(this@SettingsActivity).apply {
@@ -121,7 +123,10 @@ class SettingsActivity : Activity() {
             addView(TextView(this@SettingsActivity).apply {
                 text = getString(R.string.settings_done)
                 textSize = 15f
-                setTextColor(Color.parseColor("#FB7299"))
+                setTextColor(Color.parseColor("#C52E60"))
+                minimumWidth = dp(48)
+                minimumHeight = dp(48)
+                gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
                 setPadding(dp(8), dp(4), dp(8), dp(4))
@@ -152,33 +157,41 @@ class SettingsActivity : Activity() {
         val contentBottom = content.paddingBottom
 
         root.setOnApplyWindowInsetsListener { _, insets ->
-            val (safeTop, safeBottom) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val (safeLeft, safeTop, safeRight, safeBottom) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val safeInsets =
                     insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                safeInsets.top to safeInsets.bottom
+                intArrayOf(safeInsets.left, safeInsets.top, safeInsets.right, safeInsets.bottom)
             } else {
                 @Suppress("DEPRECATION")
+                val barLeft = insets.systemWindowInsetLeft
+                @Suppress("DEPRECATION")
                 val barTop = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                val barRight = insets.systemWindowInsetRight
                 @Suppress("DEPRECATION")
                 val barBottom = insets.systemWindowInsetBottom
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     val cutout = insets.displayCutout
-                    maxOf(barTop, cutout?.safeInsetTop ?: 0) to
-                        maxOf(barBottom, cutout?.safeInsetBottom ?: 0)
+                    intArrayOf(
+                        maxOf(barLeft, cutout?.safeInsetLeft ?: 0),
+                        maxOf(barTop, cutout?.safeInsetTop ?: 0),
+                        maxOf(barRight, cutout?.safeInsetRight ?: 0),
+                        maxOf(barBottom, cutout?.safeInsetBottom ?: 0),
+                    )
                 } else {
-                    barTop to barBottom
+                    intArrayOf(barLeft, barTop, barRight, barBottom)
                 }
             }
             toolbar.setPadding(
-                toolbarLeft,
+                toolbarLeft + safeLeft,
                 toolbarTop + safeTop,
-                toolbarRight,
+                toolbarRight + safeRight,
                 toolbarBottom,
             )
             content.setPadding(
-                contentLeft,
+                contentLeft + safeLeft,
                 contentTop,
-                contentRight,
+                contentRight + safeRight,
                 contentBottom + safeBottom,
             )
             insets

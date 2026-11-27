@@ -25,7 +25,7 @@ object ModuleSettingsNavigator {
 
         runCatching { context.startActivity(intent) }
             .onFailure {
-                Toast.makeText(context, "无法打开 BBZQ 设置", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "无法打开 mikufans 设置", Toast.LENGTH_SHORT).show()
             }
     }
 

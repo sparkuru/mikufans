@@ -29,14 +29,14 @@ body:
     attributes:
       label: 提交自检
       options:
-        - label: 我已下载项目最新 CI 构建版本测试，问题在新版依然可以复现
+        - label: 我已使用项目最新版本测试，问题在新版依然可以复现
           required: true
 
   - type: markdown
     attributes:
       value: |
         ## 📱 环境信息填写指引
-        打开 BBZQ 模块设置，双击页面底部「版本」字样，复制弹窗内完整 `runtimeEnvironment` JSON，对照填写下方信息，避免版本不符导致无法定位问题。
+        打开 mikufans 模块设置，双击页面底部「版本」字样，复制弹窗内完整 `runtimeEnvironment` JSON，对照填写下方信息，避免版本不符导致无法定位问题。
 
   - type: input
     id: bili_version_name
@@ -50,7 +50,7 @@ body:
   - type: input
     id: module_version_code
     attributes:
-      label: BBZQ 模组版本号
+      label: mikufans 模组版本号
       description: 对应 runtimeEnvironment.moduleVersionCode
       placeholder: 示例：91
     validations:
@@ -87,7 +87,7 @@ body:
     id: log_content
     attributes:
       label: 崩溃日志 / 异常日志（可选，强烈建议附上）
-      description: 闪退、Hook异常类问题请附上 LSPosed/Vector/NPatch 管理器日志、系统崩溃日志、BBZQ 内部日志，大幅提升排查效率
+      description: 闪退、Hook异常类问题请附上 LSPosed/Vector/NPatch 管理器日志、系统崩溃日志、mikufans 内部日志，大幅提升排查效率
       placeholder: 粘贴日志内容，过长可上传日志文件附件
     validations:
       required: false

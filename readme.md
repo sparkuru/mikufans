@@ -1,6 +1,8 @@
 <p align="center">
-  <img src="./mikufans-logo.svg" alt="Mikufans logo" width="320">
+  <img src="./mikufans-logo.svg" alt="mikufans logo" width="320">
 </p>
+
+# mikufans
 
 基于 BBZQ (https://github.com/HSSkyBoy/BBZQ) v1.0.3（15ed308）；非官方维护分支
 
@@ -16,7 +18,7 @@
 ## features
 
 - 用于区分官方 bbzq, 应用包名由 `io.github.bbzq` 更改为 `im.majo.mikufans`
-- all bbzq v1.0.3 features
+- 继承 BBZQ v1.0.3 的功能代码；各功能在当前宿主上的适配状态可能不同
 - fix
   - [ ] 短链分享清理
   - [ ] 去更新检测, 适配下发强制更新行为
@@ -38,3 +40,5 @@
 项目使用木兰公共许可证，第 2 版（Mulan PubL v2）
 
 完整授权见 [license](https://license.coscl.org.cn/MulanPubL-2.0)
+
+Logo 以初音未来（Hatsune Miku）为主题，由 AI 生成并经矢量化；初音未来是 [Crypton Future Media, INC. 的角色](https://piapro.net/intl/en_character.html)。角色及素材的使用条件需依据[官方创作者说明](https://piapro.net/intl/en_for_creators.html)和实际用途另行核实。

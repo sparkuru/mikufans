@@ -1,19 +1,23 @@
 <resources>
     <!-- 基本資訊 -->
-    <string name="app_name">BBZQ</string>
-    <string name="settings_title">BBZQ 设置</string>
-    <string name="xposed_description">基于 libxposed API 102+ 的 BBZQ 模块，提供空降助手、功能增强与组件净化等功能。</string>
+    <string name="app_name">mikufans</string>
+    <string name="settings_title">mikufans 设置</string>
+    <string name="xposed_description">基于 libxposed API 102+ 的 mikufans 模块，主要适配哔哩哔哩国际版 3.20.4，提供功能增强与组件净化等功能。</string>
 
     <!-- 介紹頁 -->
-    <string name="intro_title">BBZQ</string>
+    <string name="intro_title">mikufans</string>
     <string name="intro_module_title">模块信息</string>
-    <string name="intro_module_body">当前版本：BBZQ %1$s</string>
+    <string name="intro_module_body">当前版本：mikufans %1$s</string>
     <string name="intro_desc_title">模块介绍</string>
-    <string name="intro_desc_body">面向哔哩哔哩客户端的轻量级 Xposed 模块，提供空降助手、功能增强及组件净化等常用功能。</string>
+    <string name="intro_desc_body">基于 BBZQ 的非官方维护分支，主要适配哔哩哔哩国际版 3.20.4，提供功能增强及组件净化等功能。</string>
     <string name="intro_entry_title">如何进入设置</string>
-    <string name="intro_entry_body">进入哔哩哔哩“设置”页面，找到“高级设置”即可进入 BBZQ 设置面板。</string>
+    <string name="intro_entry_body">进入哔哩哔哩“设置”页面，找到“高级设置”即可进入 mikufans 设置面板。</string>
     <string name="intro_launcher_title">桌面入口说明</string>
     <string name="intro_launcher_body">桌面图标仅用于展示模块介绍，实际功能开关仍在应用内设置页中调整。</string>
+    <string name="intro_features_title">功能开关</string>
+    <string name="intro_features_body">可在设置页按需调整功能开关。</string>
+    <string name="intro_open_settings_title">打开 mikufans 设置</string>
+    <string name="intro_open_settings_body">也可以直接从这里进入设置页调整功能开关。</string>
 
     <!-- 通用功能 -->
     <string name="unlock_video_features_title">无限试用会员画质</string>
@@ -113,7 +117,7 @@
     <string name="bottom_bar_title">自定义底栏</string>
     <string name="bottom_bar_summary">隐藏不需要的底栏入口；首次使用需重启 B 站并打开首页后加载底栏数据。</string>
     <string name="bottom_bar_item_title">底栏项目</string>
-    <string name="bottom_bar_unavailable_summary">尚未读取到底栏数据。开启后重启 B 站并打开首页，再回到 BBZQ 设置中选择需要隐藏的项目。</string>
+    <string name="bottom_bar_unavailable_summary">尚未读取到底栏数据。开启后重启 B 站并打开首页，再回到 mikufans 设置中选择需要隐藏的项目。</string>
     <string name="bottom_bar_info_summary">勾选代表保留在底栏；取消勾选后会被隐藏。</string>
     <string name="home_top_bar_promotion_title">移除首页游戏图标</string>
     <string name="home_top_bar_promotion_summary">隐藏首页顶部游戏入口。</string>

@@ -13,7 +13,7 @@ import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
 import java.util.concurrent.atomic.AtomicBoolean
 
-class BbzqModule : XposedModule() {
+class MikufansModule : XposedModule() {
     private var packageName: String = ""
     private var processName: String = ""
     private val attachHookInstalled = AtomicBoolean(false)
@@ -173,7 +173,7 @@ class BbzqModule : XposedModule() {
     }
 
     private companion object {
-        private const val LOG_TAG = "BBZQ"
+        private const val LOG_TAG = "mikufans"
 
         private val TARGET_PACKAGES = setOf(
             "tv.danmaku.bili",

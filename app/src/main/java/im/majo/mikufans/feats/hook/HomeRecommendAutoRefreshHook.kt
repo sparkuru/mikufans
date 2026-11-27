@@ -150,7 +150,7 @@ class HomeRecommendAutoRefreshHook(env: RoamingEnv) : BaseRoamingHook(env) {
         }
     }
 
-    private class BlockColdStartRefreshException : RuntimeException("BBZQ blocked cold start refresh")
+    private class BlockColdStartRefreshException : RuntimeException("mikufans blocked cold start refresh")
 
     private companion object {
         private const val AUTO_REFRESH_COMPONENT = "com.bilibili.pegasus.components.AutoRefreshComponent"

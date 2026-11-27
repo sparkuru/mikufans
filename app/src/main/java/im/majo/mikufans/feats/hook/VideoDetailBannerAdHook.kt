@@ -169,7 +169,7 @@ class VideoDetailBannerAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                     runCatching {
                         when {
                             method.isObjectMethod("toString", 0) ->
-                                "BBZQVideoDetailProxy(${original.javaClass.name})"
+                                "mikufansVideoDetailProxy(${original.javaClass.name})"
                             method.isObjectMethod("hashCode", 0) ->
                                 System.identityHashCode(proxy)
                             method.isObjectMethod("equals", 1) ->
@@ -214,7 +214,7 @@ class VideoDetailBannerAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                         runCatching {
                             when {
                                 method.isObjectMethod("toString", 0) ->
-                                    "BBZQUnderPlayerProxy(${original.javaClass.name})"
+                                    "mikufansUnderPlayerProxy(${original.javaClass.name})"
                                 method.isObjectMethod("hashCode", 0) ->
                                     System.identityHashCode(proxy)
                                 method.isObjectMethod("equals", 1) ->
@@ -245,7 +245,7 @@ class VideoDetailBannerAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                         runCatching {
                             when {
                                 method.isObjectMethod("toString", 0) ->
-                                    "BBZQRelateProxy(${original.javaClass.name})"
+                                    "mikufansRelateProxy(${original.javaClass.name})"
                                 method.isObjectMethod("hashCode", 0) ->
                                     System.identityHashCode(proxy)
                                 method.isObjectMethod("equals", 1) ->
@@ -276,7 +276,7 @@ class VideoDetailBannerAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                         runCatching {
                             when {
                                 method.isObjectMethod("toString", 0) ->
-                                    "BBZQMerchandiseProxy(${original.javaClass.name})"
+                                    "mikufansMerchandiseProxy(${original.javaClass.name})"
                                 method.isObjectMethod("hashCode", 0) ->
                                     System.identityHashCode(proxy)
                                 method.isObjectMethod("equals", 1) ->

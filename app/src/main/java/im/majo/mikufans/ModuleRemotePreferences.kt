@@ -8,7 +8,7 @@ import io.github.libxposed.service.XposedServiceHelper
 import java.util.concurrent.atomic.AtomicBoolean
 
 object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
-    private const val TAG = "BBZQ"
+    private const val TAG = "mikufans"
 
     private val registered = AtomicBoolean(false)
     @Volatile private var appContext: Context? = null
