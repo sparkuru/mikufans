@@ -6,6 +6,7 @@ import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Bundle
+import android.os.Looper
 import android.widget.TextView
 import im.majo.mikufans.ModuleSettings
 import im.majo.mikufans.R
@@ -13,7 +14,10 @@ import im.majo.mikufans.feats.BaseRoamingHook
 import im.majo.mikufans.feats.RoamingEnv
 import im.majo.mikufans.feats.hookBefore
 import java.lang.ref.WeakReference
+import java.net.URI
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
     override fun startHook() {
@@ -26,11 +30,9 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
                 val clip = param.args.firstOrNull() as? ClipData ?: return@runCatching
                 val text = extractText(clip) ?: return@runCatching
-                if (shouldBypassCopy(text)) return@runCatching
+                if (isDialogSelectionCopy(text) || shouldBypassCopy(text)) return@runCatching
 
-                if (isEnhancedCopyEnabled()) {
-                    showCopyDialog(text, clip)
-                }
+                if (isEnhancedCopyEnabled() && !showCopyDialog(text, clip)) return@runCatching
                 param.result = null
             }.onFailure { throwable ->
                 log("FreeCopy hook error", throwable)
@@ -87,27 +89,38 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
     }
 
     private fun isLikelyShareText(value: String): Boolean =
-        (value.startsWith("http://") || value.startsWith("https://")) &&
-            SHARE_LINK_HOSTS.any { value.contains(it, ignoreCase = true) }
+        isTitledBilibiliShare(value) ||
+            ((value.startsWith("http://") || value.startsWith("https://")) &&
+                SHARE_LINK_HOSTS.any { value.contains(it, ignoreCase = true) })
 
-    private fun showCopyDialog(text: CharSequence, clip: ClipData) {
+    private fun isDialogSelectionCopy(text: CharSequence): Boolean {
+        if (Looper.myLooper() != Looper.getMainLooper()) return false
+        val dialog = activeCopyDialog.get()?.get()?.takeIf { it.isShowing } ?: return false
+        val message = dialog.findViewById<TextView>(android.R.id.message) ?: return false
+        val start = minOf(message.selectionStart, message.selectionEnd)
+        val end = maxOf(message.selectionStart, message.selectionEnd)
+        if (start < 0 || end <= start || end > message.text.length) return false
+        return message.text.subSequence(start, end).toString() == text.toString()
+    }
+
+    private fun showCopyDialog(text: CharSequence, clip: ClipData): Boolean {
         val activity = topActivity?.get()
         if (activity == null || activity.isFinishing || activity.isDestroyed) {
             log("FreeCopy skipped dialog because no foreground activity is available")
-            return
+            return false
         }
 
+        val labels = runCatching {
+            val resources = env.hostContext.packageManager.getResourcesForApplication(xposed.moduleApplicationInfo)
+            resources.getString(R.string.free_copy_title) to resources.getString(R.string.free_copy_original_button)
+        }.onFailure { throwable ->
+            log("FreeCopy could not load module resources", throwable)
+        }.getOrNull() ?: return false
+
         activity.runOnUiThread {
-            runCatching {
-                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-
-                val moduleContext = env.moduleContext ?: run {
-                    log("FreeCopy skipped dialog because module context is unavailable")
-                    return@runCatching
-                }
-                val dialogTitle = moduleContext.getString(R.string.free_copy_title)
-                val originalCopyText = moduleContext.getString(R.string.free_copy_original_button)
-
+            val shown = runCatching {
+                if (activity.isFinishing || activity.isDestroyed) return@runCatching false
+                if (activeCopyDialog.get()?.get()?.isShowing == true) return@runCatching false
                 val themeId = activity.resources.getIdentifier("AppTheme.Dialog.Alert", "style", activity.packageName)
                 val builder = if (themeId != 0) {
                     AlertDialog.Builder(activity, themeId)
@@ -116,9 +129,9 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
                 }
 
                 val dialog = builder
-                    .setTitle(dialogTitle)
+                    .setTitle(labels.first)
                     .setMessage(text)
-                    .setPositiveButton(originalCopyText) { _, _ ->
+                    .setPositiveButton(labels.second) { _, _ ->
                         val clipboard = activity.getSystemService(ClipboardManager::class.java)
                         runWithOriginalCopy {
                             clipboard.setPrimaryClip(clip)
@@ -127,11 +140,24 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
 
+                val dialogReference = WeakReference(dialog)
+                activeCopyDialog.set(dialogReference)
+                dialog.setOnDismissListener { activeCopyDialog.compareAndSet(dialogReference, null) }
                 dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
+                true
             }.onFailure { throwable ->
                 log("FreeCopy dialog error", throwable)
+            }.getOrDefault(false)
+            if (!shown) {
+                runCatching {
+                    val clipboard = env.hostContext.getSystemService(ClipboardManager::class.java)
+                    runWithOriginalCopy { clipboard.setPrimaryClip(clip) }
+                }.onFailure { throwable ->
+                    log("FreeCopy could not restore original copy", throwable)
+                }
             }
         }
+        return true
     }
 
     private fun runWithOriginalCopy(block: () -> Unit) {
@@ -146,6 +172,7 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private companion object {
         private val callbacksRegistered = AtomicBoolean(false)
         private val allowOriginalCopy = ThreadLocal<Boolean>()
+        private val activeCopyDialog = AtomicReference<WeakReference<AlertDialog>?>()
         private val BV_ID_REGEX = Regex("""BV[a-zA-Z0-9]{10}""")
         private val SHARE_LINK_HOSTS = listOf("bilibili.com", "b23.tv", "bili2233.cn")
 
@@ -153,4 +180,13 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
         private var topActivity: WeakReference<Activity>? = null
     }
 }
+
+internal fun isTitledBilibiliShare(text: String): Boolean {
+    val url = TITLED_SHARE_LINK.find(text)?.groupValues?.get(1) ?: return false
+    val host = runCatching { URI(url).host?.lowercase(Locale.ROOT) }.getOrNull() ?: return false
+    return host == "b23.tv" || host == "bili2233.cn" ||
+        host == "bilibili.com" || host.endsWith(".bilibili.com")
+}
+
+private val TITLED_SHARE_LINK = Regex("""^【[^\n]*】\s+(https?://\S+)\s*$""")
 

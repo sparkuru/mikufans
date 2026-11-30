@@ -7,45 +7,64 @@ import java.util.Locale
 
 internal object ShareLinkPurifier {
     fun purifyText(text: String, transformAv: Boolean): String =
+        purifyText(text, transformAv, ::requestShortLinkRedirect)
+
+    internal fun purifyText(
+        text: String,
+        transformAv: Boolean,
+        redirect: (String) -> String?,
+    ): String =
         URL_REGEX.replace(text) { match ->
             val raw = match.value
             val suffix = raw.takeLastWhile { it in TRAILING_PUNCTUATION }
             val url = raw.dropLast(suffix.length)
-            purifyLink(url, transformAv) + suffix
+            purifyLink(url, transformAv, redirect) + suffix
         }
 
-    fun purifyLink(url: String, transformAv: Boolean): String {
+    fun purifyLink(url: String, transformAv: Boolean): String =
+        purifyLink(url, transformAv, ::requestShortLinkRedirect)
+
+    internal fun purifyLink(
+        url: String,
+        transformAv: Boolean,
+        redirect: (String) -> String?,
+    ): String {
         val normalized = url.trim()
         if (normalized.isEmpty()) return url
-        val resolved = resolveShortLink(normalized)
-        return transformUrl(resolved, transformAv)
+        if (!normalized.isBilibiliShortLink()) return transformUrl(normalized, transformAv)
+        val resolved = resolveShortLink(normalized, redirect) ?: return url
+        return transformUrl(resolved, transformAv, Uri.parse(normalized))
     }
 
-    private fun resolveShortLink(url: String): String {
-        if (!url.isBilibiliShortLink()) return url
+    private fun resolveShortLink(url: String, redirect: (String) -> String?): String? {
         val requestUrl = url.withoutQueryAndFragment()
         return runCatching {
-            val conn = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                connectTimeout = REDIRECT_TIMEOUT_MS
-                readTimeout = REDIRECT_TIMEOUT_MS
+            val location = redirect(requestUrl)?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@runCatching null
+            val result = URL(URL(requestUrl), location)
+            if (result.protocol !in setOf("http", "https") || result.host.isBlank()) {
+                return@runCatching null
             }
-            try {
-                conn.connect()
-                val location = if (conn.responseCode in REDIRECT_STATUS_CODES) {
-                    conn.getHeaderField("Location")
-                } else {
-                    null
-                }
-                location?.toAbsoluteUrl(conn.url)?.takeIf { it.isNotBlank() } ?: requestUrl
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrDefault(requestUrl)
+            result.toString().takeUnless { it.isBilibiliShortLink() }
+        }.getOrNull()
     }
 
-    private fun transformUrl(url: String, transformAv: Boolean): String {
+    private fun requestShortLinkRedirect(requestUrl: String): String? {
+        val conn = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = false
+            connectTimeout = REDIRECT_TIMEOUT_MS
+            readTimeout = REDIRECT_TIMEOUT_MS
+        }
+        return try {
+            conn.connect()
+            if (conn.responseCode in REDIRECT_STATUS_CODES) conn.getHeaderField("Location") else null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun transformUrl(url: String, transformAv: Boolean, shortLink: Uri? = null): String {
         val target = runCatching { Uri.parse(url) }.getOrNull() ?: return url
         val host = target.host?.lowercase(Locale.ROOT).orEmpty()
         if (!host.isBilibiliHost()) return url
@@ -60,31 +79,31 @@ internal object ShareLinkPurifier {
             builder.encodedPath(target.encodedPath.orEmpty().replace(bv, av))
         }
 
-        appendAllowedQuery(target, builder)
+        appendAllowedQuery(target, builder, shortLink)
         builder.appendQueryParameter(UNIQUE_KEY, SHARE_UNIQUE_KEY)
         return builder.build().toString()
     }
 
-    private fun appendAllowedQuery(source: Uri, target: Uri.Builder) {
-        val appended = linkedSetOf<String>()
-        KEEP_QUERY_KEYS.forEach { key ->
-            source.getQueryParameter(key)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { value ->
-                    target.appendQueryParameter(key, value)
-                    appended += key
-                }
-        }
+    private fun appendAllowedQuery(source: Uri, target: Uri.Builder, shortLink: Uri?) {
+        fun Uri.parameter(key: String): String? = getQueryParameter(key)?.takeIf { it.isNotBlank() }
 
-        source.getQueryParameter(START_PROGRESS)
-            ?.takeIf { it.isNotBlank() }
-            ?.let { progress ->
-                target.appendQueryParameter(START_PROGRESS, progress)
-                if (TIME !in appended) {
-                    progress.toLongOrNull()
-                        ?.let { target.appendQueryParameter(TIME, (it / 1000L).toString()) }
+        val page = shortLink?.parameter(PAGE) ?: source.parameter(PAGE)
+        val shortTime = shortLink?.parameter(TIME)
+        val shortProgress = shortLink?.parameter(START_PROGRESS)
+        val useShortTime = shortTime != null || shortProgress != null
+        val time = if (useShortTime) shortTime else source.parameter(TIME)
+        val progress = if (useShortTime) shortProgress else source.parameter(START_PROGRESS)
+
+        page?.let { target.appendQueryParameter(PAGE, it) }
+        time?.let { target.appendQueryParameter(TIME, it) }
+        progress?.let {
+            target.appendQueryParameter(START_PROGRESS, it)
+            if (time == null) {
+                it.toLongOrNull()?.let { milliseconds ->
+                    target.appendQueryParameter(TIME, (milliseconds / 1000L).toString())
                 }
             }
+        }
     }
 
     private fun String.isBilibiliShortLink(): Boolean {
@@ -95,9 +114,6 @@ internal object ShareLinkPurifier {
     private fun String.withoutQueryAndFragment(): String =
         runCatching { Uri.parse(this).buildUpon().query(null).fragment(null).build().toString() }
             .getOrDefault(this)
-
-    private fun String.toAbsoluteUrl(base: URL): String =
-        runCatching { URL(base, this).toString() }.getOrDefault(this)
 
     private fun String.isBilibiliHost(): Boolean =
         this == "bilibili.com" || endsWith(".bilibili.com")
@@ -125,11 +141,11 @@ internal object ShareLinkPurifier {
     private const val BV_XOR = 23442827791579L
     private const val UNIQUE_KEY = "unique_k"
     private const val SHARE_UNIQUE_KEY = "2333"
+    private const val PAGE = "p"
     private const val START_PROGRESS = "start_progress"
     private const val TIME = "t"
 
     private val URL_REGEX = Regex("""https?://\S+""")
-    private val KEEP_QUERY_KEYS = listOf("p", TIME)
     private val REDIRECT_STATUS_CODES = setOf(
         HttpURLConnection.HTTP_MOVED_PERM,
         HttpURLConnection.HTTP_MOVED_TEMP,

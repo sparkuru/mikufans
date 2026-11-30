@@ -18,6 +18,56 @@ The current settings UI uses native Android Views. [`SettingsActivity.kt`](../..
 
 Reflection helpers may return `null`, and individual method helpers may return zero when a target is absent. Those values are observations, not evidence that the intended behavior is installed. Obfuscated class names and method signatures are host-version-sensitive: inspect the actual 3.20.4 APK when relevant, record the matched target and process, and exercise the affected feature on an appropriate device.
 
+### Scenario: share purification and free-copy clipboard hooks
+
+#### 1. Scope / trigger
+
+Use this contract when changing [`ShareHook.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/ShareHook.kt), [`ShareLinkPurifier.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/ShareLinkPurifier.kt), or [`FreeCopyHook.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/FreeCopyHook.kt). The two hooks can intercept the same host clipboard operation. On the Android 11 development board, `com.bilibili.app.in` 3.20.4 could not resolve the module package by name, although libxposed supplied its application information.
+
+#### 2. Signatures
+
+- `ShareLinkPurifier.purifyLink(url: String, transformAv: Boolean): String` purifies one link; `purifyText(text: String, transformAv: Boolean): String` applies the same behavior to links in text.
+- `isTitledBilibiliShare(text: String): Boolean` recognizes the observed `【title】 https://…` share shape and validates the link host.
+- `XposedInterface.moduleApplicationInfo` supplies the module `ApplicationInfo` used by `PackageManager.getResourcesForApplication(ApplicationInfo)` for free-copy dialog labels.
+
+#### 3. Contracts
+
+Resolve only the supported short-link hosts `b23.tv` and `bili2233.cn`, sending their path without the input query or fragment. For a Bilibili redirect, an explicit nonblank input `p` overrides the redirect page; input `t` and `start_progress` select the input as the whole time source. Without an explicit input time, use the redirect time and preserve the existing milliseconds-to-seconds conversion. An unavailable or invalid redirect retains the complete input, which may still contain tracking data. Do not promise successful purification in that case.
+
+With the relevant switches enabled, the observed titled share must bypass free-copy interception, while ordinary text still opens the free-copy dialog. For the observed titled form, allow only whitespace after the supported URL. A copy matching the active dialog's selected text must not open another dialog. If a dialog is already shown, preserve a separate subsequent copy without stacking another dialog. If the activity or labels are unavailable, leave the original clipboard call in control; if a scheduled dialog cannot be shown, attempt the original copy and log failure without recording its text. Keep the dialog reference weak and clear it on dismissal.
+
+#### 4. Validation and error matrix
+
+| Condition | Required behavior |
+| --- | --- |
+| Input short link has `p=1&t=37` and resolves to a Bilibili video | Return the target with those locator values and the existing `unique_k` convention. |
+| Redirect fails or is invalid | Return the original short link, query, and fragment. |
+| Free-copy resources or foreground activity are unavailable | Do not silently suppress the original copy. |
+| A displayed free-copy dialog copies its selected text | Allow the selected copy without showing a second dialog. |
+| Another copy occurs while a free-copy dialog is shown | Preserve the later copy without stacking dialogs. |
+| A user cancels the dialog | Leave the previous clipboard contents intact. |
+| A third-party or lookalike domain appears in titled text | Do not classify it as the observed Bilibili share form. |
+
+#### 5. Good / base / bad cases
+
+Good: a titled video share copies a purified long link while free-copy is enabled. Base: ordinary text shows the dialog and its original-copy button works. Bad: deleting short-link locators before saving them, swallowing a copy when the host cannot resolve the module package, or recursively intercepting the dialog's own selection copy.
+
+#### 6. Tests required
+
+Run `testDebugUnitTest`, `assembleDebug`, `assembleDebugAndroidTest`, and `lintDebug`; run the device instrumentation runner recorded in the task verification. On the target host exercise settings enabled and disabled, a real short link with known locator values, titled video sharing while free-copy is enabled, ordinary text, dialog selection, and cancel. Use a controlled failure to check resource-unavailable fallback. Record domains, host/device versions, untested share formats, and slow-network limits; do not save tracking parameters or account data.
+
+#### 7. Wrong vs correct
+
+```kotlin
+// The host may be unable to resolve the module package by name.
+val moduleContext = hostContext.createPackageContext(modulePackage, Context.CONTEXT_IGNORE_SECURITY)
+
+// Use application information supplied by libxposed for the module's resources.
+val resources = hostContext.packageManager.getResourcesForApplication(xposed.moduleApplicationInfo)
+```
+
+Resource lookup and dialog creation can still fail; handle those failures at the clipboard boundary rather than claiming that a copy occurred.
+
 ### Scenario: Android API boundaries for hooks and settings navigation
 
 #### 1. Scope / trigger

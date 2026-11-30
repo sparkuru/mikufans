@@ -1,0 +1,178 @@
+package im.majo.mikufans.feats.hook
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.net.Uri
+import android.os.Bundle
+import java.io.IOException
+
+class ShareLinkPurifierTestRunner : Instrumentation() {
+    override fun onCreate(arguments: Bundle?) {
+        super.onCreate(arguments)
+        start()
+    }
+
+    override fun onStart() {
+        val failures = mutableListOf<String>()
+        val cases = regressionCases()
+        cases.forEach { (name, test) ->
+            val failure = runCatching(test).exceptionOrNull()
+            val result = if (failure == null) {
+                "PASS $name"
+            } else {
+                "FAIL $name: ${failure.javaClass.simpleName}: ${failure.message}".also(failures::add)
+            }
+            sendStatus(0, Bundle().apply { putString(REPORT_KEY_STREAMRESULT, "\n$result\n") })
+        }
+        finish(
+            if (failures.isEmpty()) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+            Bundle().apply {
+                putString("result", if (failures.isEmpty()) "PASS" else "FAIL")
+                putInt("tests", cases.size)
+                putInt("failures", failures.size)
+                putString(
+                    REPORT_KEY_STREAMRESULT,
+                    "\n${if (failures.isEmpty()) "PASS" else "FAIL"}: " +
+                        "${cases.size - failures.size}/${cases.size} share-link regression cases\n" +
+                        failures.joinToString("\n"),
+                )
+            },
+        )
+    }
+
+    private fun regressionCases(): List<Pair<String, () -> Unit>> = listOf(
+        "b23 page and time override redirect parameters" to {
+            val actual = ShareLinkPurifier.purifyLink(
+                "https://b23.tv/example?p=2&t=37&share_source=test#marker",
+                false,
+            ) { request ->
+                assertEquals("https://b23.tv/example", request)
+                "$VIDEO?p=1&t=10&start_progress=10000&share_source=test#target"
+            }
+            assertVideo(actual, mapOf("p" to "2", "t" to "37"))
+        },
+        "bili2233 progress overrides redirect time as one source" to {
+            val actual = ShareLinkPurifier.purifyLink(
+                "https://bili2233.cn/example?start_progress=123456#marker",
+                false,
+            ) { request ->
+                assertEquals("https://bili2233.cn/example", request)
+                "$VIDEO?p=3&t=10&start_progress=10000"
+            }
+            assertVideo(actual, mapOf("p" to "3", "start_progress" to "123456", "t" to "123"))
+        },
+        "page override preserves redirect time parameters" to {
+            val actual = ShareLinkPurifier.purifyLink("https://b23.tv/example?p=4", false) {
+                "$VIDEO?p=1&t=12&start_progress=12500"
+            }
+            assertVideo(actual, mapOf("p" to "4", "t" to "12", "start_progress" to "12500"))
+        },
+        "short-link time retains redirect page without stale progress" to {
+            val actual = ShareLinkPurifier.purifyLink("https://b23.tv/example?t=37", false) {
+                "$VIDEO?p=3&t=10&start_progress=10000"
+            }
+            assertVideo(actual, mapOf("p" to "3", "t" to "37"))
+        },
+        "redirect progress supplies time when short link has no locator" to {
+            val actual = ShareLinkPurifier.purifyLink("https://b23.tv/example?share_source=test", false) {
+                "$VIDEO?p=3&start_progress=45678&share_source=test#marker"
+            }
+            assertVideo(actual, mapOf("p" to "3", "start_progress" to "45678", "t" to "45"))
+        },
+        "blank short-link locators retain redirect locators" to {
+            val actual = ShareLinkPurifier.purifyLink("https://b23.tv/example?p=&t=%20", false) {
+                "$VIDEO?p=2&t=15"
+            }
+            assertVideo(actual, mapOf("p" to "2", "t" to "15"))
+        },
+        "null redirect preserves the entire original link" to {
+            assertFallback { null }
+        },
+        "empty redirect preserves the entire original link" to {
+            assertFallback { "" }
+        },
+        "blank redirect preserves the entire original link" to {
+            assertFallback { "   " }
+        },
+        "resolver exception preserves the entire original link" to {
+            assertFallback { throw IOException("controlled resolver failure") }
+        },
+        "non-HTTP redirect preserves the entire original link" to {
+            assertFallback { "ftp://example.com/video" }
+        },
+        "another b23 redirect preserves the entire original link" to {
+            assertFallback { "https://b23.tv/another" }
+        },
+        "another bili2233 redirect preserves the entire original link" to {
+            assertFallback { "https://bili2233.cn/another" }
+        },
+        "ordinary Bilibili links are purified without resolution" to {
+            val actual = ShareLinkPurifier.purifyLink(
+                "$VIDEO?p=2&t=37&share_source=test#marker",
+                false,
+                ::unexpectedResolution,
+            )
+            assertVideo(actual, mapOf("p" to "2", "t" to "37"))
+        },
+        "ordinary-link mode still converts resolved BV links to AV" to {
+            val actual = ShareLinkPurifier.purifyLink("https://b23.tv/example?p=2", true) {
+                "$VIDEO?p=1&share_source=test"
+            }
+            assertEquals("https://www.bilibili.com/video/av80433022?p=2&unique_k=2333", actual)
+        },
+        "ordinary third-party links retain their query and fragment" to {
+            val original = "https://example.com/item?p=2&t=37&token=public-fixture#marker"
+            assertEquals(original, ShareLinkPurifier.purifyLink(original, false, ::unexpectedResolution))
+        },
+        "lookalike domains are not treated as Bilibili" to {
+            val original = "https://bilibili.com.example.com/video?p=2&t=37#marker"
+            assertEquals(original, ShareLinkPurifier.purifyLink(original, false, ::unexpectedResolution))
+        },
+        "third-party redirect does not acquire Bilibili locators" to {
+            val destination = "https://example.com/item?id=3#marker"
+            assertEquals(
+                destination,
+                ShareLinkPurifier.purifyLink("https://b23.tv/example?p=2&t=37", false) { destination },
+            )
+        },
+        "share text preserves punctuation and third-party links" to {
+            val original = "观看：https://b23.tv/example?p=2&t=37）。\n外链 https://example.com/item?id=3。"
+            val expected = "观看：$VIDEO?p=2&t=37&unique_k=2333）。\n外链 https://example.com/item?id=3。"
+            val actual = ShareLinkPurifier.purifyText(original, false) { "$VIDEO?p=1&t=10" }
+            assertEquals(expected, actual)
+        },
+        "failed share text preserves the original link and punctuation" to {
+            val original = "观看：https://bili2233.cn/example?p=2&t=37#marker）。"
+            assertEquals(original, ShareLinkPurifier.purifyText(original, false) { null })
+        },
+    )
+
+    private fun assertFallback(redirect: (String) -> String?) {
+        val original = "https://b23.tv/example?p=2&t=37&share_source=test#marker"
+        assertEquals(original, ShareLinkPurifier.purifyLink(original, false, redirect))
+    }
+
+    private fun assertVideo(actual: String, locators: Map<String, String>) {
+        val uri = Uri.parse(actual)
+        assertEquals("https", uri.scheme)
+        assertEquals("www.bilibili.com", uri.host)
+        assertEquals("/video/BV1GJ411x7h7", uri.path)
+        assertEquals(null, uri.fragment)
+        val expected = locators + ("unique_k" to "2333")
+        assertEquals(expected.keys, uri.queryParameterNames)
+        expected.forEach { (key, value) ->
+            assertEquals(listOf(value), uri.getQueryParameters(key))
+        }
+    }
+
+    private fun unexpectedResolution(request: String): String? =
+        throw AssertionError("Non-short URL unexpectedly requested resolution: $request")
+
+    private fun assertEquals(expected: Any?, actual: Any?) {
+        if (expected != actual) throw AssertionError("Expected <$expected>, actual <$actual>")
+    }
+
+    private companion object {
+        private const val VIDEO = "https://www.bilibili.com/video/BV1GJ411x7h7"
+    }
+}

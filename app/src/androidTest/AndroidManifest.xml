@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation
+        android:name="im.majo.mikufans.feats.hook.ShareLinkPurifierTestRunner"
+        android:targetPackage="im.majo.mikufans" />
+</manifest>
