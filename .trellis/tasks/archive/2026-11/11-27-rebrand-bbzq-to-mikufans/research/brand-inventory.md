@@ -27,6 +27,6 @@
 
 ## 交叉任务和历史资料
 
-- [分享短链净化任务](../../../../11-27-fix-share-short-links/prd.md)也涉及 `ShareHook.kt` 和 `ShareLinkPurifier.kt`；本任务只处理已确认的品牌文案及其兼容，不接管短链净化修复。
+- [分享短链净化任务](../../11-27-fix-share-short-links/prd.md)也涉及 `ShareHook.kt` 和 `ShareLinkPurifier.kt`；本任务只处理已确认的品牌文案及其兼容，不接管短链净化修复。
 - 盘点期间，Android Lint 任务已进入实施，涉及 manifest、模块入口、设置页面和字符串等重叠文件；该任务此后已[归档](../../11-27-fix-android-lint/prd.md)。实施以最新源码为准并保留其他工作。
 - `v1.0.3-readme.md` 是上游旧版本说明，`third_party/index.md` 记录上游来源和许可；历史名称、出处和必要的第三方声明应准确保留。
