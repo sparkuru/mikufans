@@ -109,3 +109,39 @@ Resolved lint errors, aligned minSdk 26 and recorded accepted device coverage li
 ### Next Steps
 
 - 保留 API 26–29、实际分享目标、正式发布签名和图标性能的未验证限制。
+
+
+## Session 4: 修复分享短链净化
+<!-- trellis-session: v=2 fp=21fdf82bdc36c0be -->
+
+**Date**: 2026-11-30
+**Task**: 修复分享短链净化
+**Branch**: `magical-mirai`
+
+### Summary
+
+完成短链定位参数保留及自由复制兼容修复；用户接受覆盖限制并授权归档。
+
+### Main Changes
+
+- 修复 b23.tv 和 bili2233.cn 的定位参数合并及解析失败回退。
+- 修复自由复制资源不可见、分享文本和对话框复制兼容问题。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7a7a4dd` | fix: preserve Bilibili short-link locators |
+
+### Testing
+
+- [OK] Debug 构建通过；28 个 JVM 测试和 20 个 Android 用例通过；Lint 0 错误、13 条既有警告。
+- [OK] Android 11 国际版 3.20.4 验证实际视频分享、两种实链及自由复制；其他设备、自动生成时间分享和慢网络仍未覆盖。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 按 guided 模式等待用户选择其余 11-27 子任务。
