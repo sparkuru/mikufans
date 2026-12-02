@@ -11,23 +11,23 @@
 
 - `readme.md` identifies BBZQ v1.0.3 as the upstream base, the host package/version, and the Android Docker build route. Existing source and Xposed metadata are evidence of implementation, not proof that every inherited feature works on a device.
 - `AGENTS.md` identifies available Android device categories and the archived multi-APK location. Confirm actual availability and host version at task time.
-- On 2026-11-27 the user requested that the unchecked sharing, update-detection, emoji, external-link, and telemetry items in `readme.md` be converted into `impl-bbzq-new-features`; they are recorded as a task tree. The update and short-link children are archived. On 2026-12-02 the user selected and approved implementation of the external-link child; emoji and telemetry remain in planning.
+- On 2026-11-27 the user requested that the unchecked sharing, update-detection, emoji, external-link, and telemetry items in `readme.md` be converted into `impl-bbzq-new-features`; they are recorded as a task tree. The update, short-link, and external-link children are archived. Emoji and telemetry remain in planning.
 - On 2026-11-27 the user initially set Android 8.1 / API 27 and then corrected the minimum to Android 8.0 / API 26, with libxposed API 102 or later; the lint task owns the corresponding build and policy changes. Preserve persisted preferences, host/module interoperability, and applicable third-party notices. No product-wide PRD beyond the planning task records or approved implementation order has been established.
 
 ## Continuation
 
 - mode: guided
 - serial authorization: none
-- current task: `.trellis/tasks/11-27-copy-dynamic-external-links/` — approved for implementation on 2026-12-02
-- next pulse: after archive or on a project-relevant request
+- current task: none; await the user's next choice
+- next pulse: on a project-relevant request
 
 ## Work and evidence
 
 | Work | State | Readiness and evidence |
 | --- | --- | --- |
 | Bootstrap shared development policy | complete | The task record and evidence are in `.trellis/tasks/archive/2026-11/00-bootstrap-guidelines/`; archive commit `b3931f1f05280d20a3b5ca78ff759b0a46a45aba` contains exactly one Codex trailer. |
-| Product feature ideas in `readme.md` | in progress | `.trellis/tasks/11-27-impl-bbzq-new-features/` maps all five items to child tasks. The update and short-link children are archived; external-link implementation is active, while emoji and telemetry remain in planning. |
-| Dynamic external-link copy | in progress | `.trellis/tasks/11-27-copy-dynamic-external-links/` records the user-directed scope, public Taobao and JD samples, and Android 11 baseline. On 2026-12-02 the user expanded the scope to dynamic third-party links generally while retaining Bilibili's own in-app navigation. |
+| Product feature ideas in `readme.md` | in progress | `.trellis/tasks/11-27-impl-bbzq-new-features/` maps all five items to child tasks. The update, short-link, and external-link children are archived; emoji and telemetry remain in planning. |
+| Dynamic external-link copy | complete | `.trellis/tasks/archive/2026-12/11-27-copy-dynamic-external-links/` records work commit `a8075c1`, 41 JVM tests, 25 Android regression cases, and Android 11 checks of actual third-party copies and Bilibili navigation. The user accepted the recorded coverage limits, including dynamic-list and forwarding entry points, unverified URI formats, and other Android versions. |
 | Short-link share purification | complete | `.trellis/tasks/archive/2026-11/11-27-fix-share-short-links/` records work commit `7a7a4dd`, the short-link and free-copy compatibility fixes, 28 JVM tests, 20 Android regression cases, and Android 11 checks of both short-link domains. The user accepted the recorded coverage limits, including other hosts and Android versions, host-generated time links, and slow networks. |
 | Android Lint backlog | complete | `.trellis/tasks/archive/2026-11/11-27-fix-android-lint/` records the baseline of 79 errors and 48 warnings, the Android 8.0 / API 26 and libxposed API 102+ minimums, work commit `91247d8`, a passing debug build and 18 tests, Lint with 0 errors and 12 documented warnings, and Android 11 regression evidence for the final APK. The user accepted the documented coverage limits; API 26–29, an Android 8.0 framework providing libxposed API 102, and authorized host Provider access remain unverified. |
 | BBZQ to mikufans rebrand | complete | `.trellis/tasks/archive/2026-11/11-27-rebrand-bbzq-to-mikufans/` records the approved logo, work commit `385cb54`, and verification. Debug and release-name builds pass; the release check uses debug signing. Android 11, 15, and 16 checks cover same-signature updates and visible branding; Android 11 also verifies the host settings entry. The user authorized proceeding after review of the small icon and recorded limitations, including untested share targets and API 26–29. |

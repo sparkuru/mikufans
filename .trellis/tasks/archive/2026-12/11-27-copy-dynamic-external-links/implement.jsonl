@@ -8,3 +8,7 @@
 {"file": ".trellis/spec/guides/index.md", "reason": "Shared coding thinking guides"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Inspect existing paths and avoid duplication"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Consider host hooks and settings interactions"}
+{"file": ".trellis/tasks/archive/2026-12/11-27-copy-dynamic-external-links/research/external-links.md", "reason": "Verified public samples and clipboard compatibility constraints"}
+{"file": ".trellis/tasks/archive/2026-12/11-27-copy-dynamic-external-links/design.md", "reason": "Reviewed task design and host hook boundaries"}
+{"file": ".trellis/tasks/archive/2026-12/11-27-copy-dynamic-external-links/research/ui-decisions.md", "reason": "Native settings and copy feedback design decisions"}
+{"file": ".trellis/tasks/archive/2026-12/11-27-copy-dynamic-external-links/research/host-click-path.md", "reason": "Observed target host dynamic link click classes and data boundaries"}

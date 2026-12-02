@@ -3,7 +3,7 @@
   "name": "copy-dynamic-external-links",
   "title": "复制动态中的第三方完整链接",
   "description": "提取动态推广中的第三方目标链接并复制到剪贴板",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,8 +11,8 @@
   "creator": "kishidan",
   "assignee": "kishidan",
   "createdAt": "2026-11-27",
-  "completedAt": null,
-  "branch": null,
+  "completedAt": "2026-12-02",
+  "branch": "magical-mirai",
   "base_branch": "magical-mirai",
   "worktree_path": null,
   "commit": null,
@@ -22,5 +22,7 @@
   "parent": "11-27-impl-bbzq-new-features",
   "relatedFiles": [],
   "notes": "",
-  "meta": {}
+  "meta": {
+    "work_commit": "a8075c1"
+  }
 }
