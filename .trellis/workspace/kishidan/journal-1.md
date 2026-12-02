@@ -145,3 +145,38 @@ Resolved lint errors, aligned minSdk 26 and recorded accepted device coverage li
 ### Next Steps
 
 - 按 guided 模式等待用户选择其余 11-27 子任务。
+
+
+## Session 5: 复制动态中的第三方完整链接
+<!-- trellis-session: v=2 fp=4200dd23fe1ae417 -->
+
+**Date**: 2026-12-02
+**Task**: 复制动态中的第三方完整链接
+**Branch**: `magical-mirai`
+
+### Summary
+
+为国际版 3.20.4 动态正文增加默认关闭的第三方完整链接复制，保留 Bilibili 站内跳转。
+
+### Main Changes
+
+- 商品节点读取宿主 goods.jumpUrl，其他节点读取正文 URI；复制过程兼容分享净化和自由复制。
+- 用户接受动态列表、转发、特定 URI 包装与其他 Android 版本尚未实测的限制，任务已单独归档。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a8075c1` | feat: copy complete dynamic external links |
+
+### Testing
+
+- [OK] 41 项 JVM 测试及 25 项 Android instrumentation 通过；lint 0 错误、13 警告；Android 11 实机验证淘宝、京东、微信网页及站内跳转。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 等待用户选择后续任务；现有 readme.md 改动不属于本次提交。
