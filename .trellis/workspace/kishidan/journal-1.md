@@ -180,3 +180,38 @@ Resolved lint errors, aligned minSdk 26 and recorded accepted device coverage li
 ### Next Steps
 
 - 等待用户选择后续任务；现有 readme.md 改动不属于本次提交。
+
+
+## Session 6: Support purchased emoticon panels
+<!-- trellis-session: v=2 fp=5327326c294feddd -->
+
+**Date**: 2026-12-02
+**Task**: Support purchased emoticon panels
+**Branch**: `magical-mirai`
+
+### Summary
+
+Add scoped compatibility for the International 3.20.4 comment emoticon panel; the user confirmed sending an owned emoticon and accepted the documented limits.
+
+### Main Changes
+
+- Add a default-off synchronized switch and limit identity adjustments to the verified panel request.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0999eae` | feat: support account emoticon panels |
+
+### Testing
+
+- [OK] 48 JVM tests, lintDebug and debug APK builds passed; Android 11 regression runner passed 29/29.
+- [OK] Android 11 on/off and Android 16 supplementary checks passed; the user reported a successful owned-emoticon send.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Telemetry remains in planning; unowned-entitlement rejection and other host or Android versions remain unverified.
