@@ -37,8 +37,6 @@
 
 ## license
 
-项目使用木兰公共许可证，第 2 版（Mulan PubL v2）
+- 项目使用木兰公共许可证，第 2 版（Mulan PubL v2）; 完整授权见 [license](https://license.coscl.org.cn/MulanPubL-2.0)
 
-完整授权见 [license](https://license.coscl.org.cn/MulanPubL-2.0)
-
-Logo 以初音未来（Hatsune Miku）为主题，由 AI 生成并经矢量化；初音未来是 [Crypton Future Media, INC. 的角色](https://piapro.net/intl/en_character.html)。角色及素材的使用条件需依据[官方创作者说明](https://piapro.net/intl/en_for_creators.html)和实际用途另行核实。
+- Logo 以初音未来（Hatsune Miku）为主题，由 AI 生成并经矢量化；初音未来是 [Crypton Future Media, INC.](https://piapro.net/intl/en_character.html) 的角色; 角色及素材的使用条件需依据 [官方创作者说明](https://piapro.net/intl/en_for_creators.html) 和实际用途另行核实
