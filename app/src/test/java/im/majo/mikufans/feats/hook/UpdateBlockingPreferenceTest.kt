@@ -12,20 +12,20 @@ class UpdateBlockingPreferenceTest {
     fun `a stale remote value does not override a confirmed disabled setting in the same instance`() {
         var providerValue: Boolean? = true
         val readSources = { readAvailableBoolean(provider = { providerValue }, remote = { true }) }
-        val preference = UpdateBlockingPreference(readSources)
+        val preference = RestartScopedBooleanSetting(readSources)
 
         assertTrue(preference.isEnabled())
         providerValue = false
         assertFalse(preference.isEnabled())
         providerValue = null
         assertFalse(preference.isEnabled())
-        assertTrue(UpdateBlockingPreference(readSources).isEnabled())
+        assertTrue(RestartScopedBooleanSetting(readSources).isEnabled())
     }
 
     @Test
     fun `fails open when settings cannot be read and retries later`() {
         var sourceAvailable = false
-        val preference = UpdateBlockingPreference {
+        val preference = RestartScopedBooleanSetting {
             if (sourceAvailable) true else error("settings unavailable")
         }
 

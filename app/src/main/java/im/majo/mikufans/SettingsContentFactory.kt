@@ -210,7 +210,7 @@ class SettingsContentFactory(
                         } finally {
                             refreshing = false
                         }
-                        Toast.makeText(context, R.string.startup_block_update_save_failed, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, R.string.settings_sync_unconfirmed, Toast.LENGTH_SHORT).show()
                     }
                 }
             },
@@ -465,6 +465,32 @@ class SettingsContentFactory(
                 ModuleSettings.KEY_COMMENT_PICTURE_VIEW,
                 false,
             ),
+            createSwitchRow(
+                context.getString(R.string.comment_paid_emoticon_title),
+                context.getString(R.string.comment_paid_emoticon_summary),
+                ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED,
+                ModuleSettings.DEFAULT_PAID_EMOTICON_FIX_ENABLED,
+            ) { switch ->
+                switch.contentDescription = context.getString(R.string.comment_paid_emoticon_title)
+                switch.minimumWidth = dp(48)
+                switch.minimumHeight = dp(48)
+                switch.setOnCheckedChangeListener { button, isChecked ->
+                    if (!refreshing && !ModuleRemotePreferences.setPaidEmoticonFixEnabled(context, isChecked)) {
+                        refreshing = true
+                        try {
+                            button.isChecked = runCatching {
+                                prefs.getBoolean(
+                                    ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED,
+                                    ModuleSettings.DEFAULT_PAID_EMOTICON_FIX_ENABLED,
+                                )
+                            }.getOrDefault(!isChecked)
+                        } finally {
+                            refreshing = false
+                        }
+                        Toast.makeText(context, R.string.settings_sync_unconfirmed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
         )
     }
 
@@ -978,7 +1004,9 @@ class SettingsContentFactory(
         onSwitchReady: ((Switch) -> Unit)? = null,
     ): View {
         val switchView = Switch(context).apply {
-            isChecked = if (key == ModuleSettings.KEY_BLOCK_UPDATE_ENABLED) {
+            isChecked = if (key == ModuleSettings.KEY_BLOCK_UPDATE_ENABLED ||
+                key == ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED
+            ) {
                 runCatching { prefs.getBoolean(key, defaultValue) }.getOrDefault(defaultValue)
             } else {
                 prefs.getBoolean(key, defaultValue)

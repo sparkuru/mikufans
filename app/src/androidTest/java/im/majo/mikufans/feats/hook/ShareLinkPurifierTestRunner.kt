@@ -34,7 +34,7 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
                 putString(
                     REPORT_KEY_STREAMRESULT,
                     "\n${if (failures.isEmpty()) "PASS" else "FAIL"}: " +
-                        "${cases.size - failures.size}/${cases.size} link regression cases\n" +
+                        "${cases.size - failures.size}/${cases.size} Android regression cases\n" +
                         failures.joinToString("\n"),
                 )
             },
@@ -191,6 +191,45 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
         "failed share text preserves the original link and punctuation" to {
             val original = "观看：https://bili2233.cn/example?p=2&t=37#marker）。"
             assertEquals(original, ShareLinkPurifier.purifyText(original, false) { null })
+        },
+        "paid emoticon panel request boundaries" to {
+            check(isPaidEmoticonPanelRequest("https://api.bilibili.com/x/emote/user/panel?business=reply", "GET"))
+            check(!isPaidEmoticonPanelRequest("https://api.bilibili.com.example/x/emote/user/panel", "GET"))
+            check(!isPaidEmoticonPanelRequest("https://api.bilibili.com/x/emote/user/panel", "POST"))
+        },
+        "paid emoticon identity preserves unrelated parameters" to {
+            val values = hashMapOf(
+                "mobi_app" to "original",
+                "appkey" to "original-key",
+                "access_key" to "test-token",
+                "build" to "original-build",
+            )
+            check(applyPaidEmoticonIdentity(values, "compatible-key"))
+            check(values["mobi_app"] == "android" && values["appkey"] == "compatible-key")
+            check(values["access_key"] == "test-token" && values["build"] == "original-build")
+        },
+        "guest or unsupported parameter map remains unchanged" to {
+            val guest = hashMapOf("mobi_app" to "original", "appkey" to "original-key")
+            check(!applyPaidEmoticonIdentity(guest, "compatible-key"))
+            check(guest["mobi_app"] == "original" && guest["appkey"] == "original-key")
+            val other = linkedMapOf("mobi_app" to "original", "appkey" to "original-key", "access_key" to "test")
+            check(!applyPaidEmoticonIdentity(other, "compatible-key"))
+        },
+        "nested request scope restores after failure" to {
+            val scope = PaidEmoticonRequestScope()
+            scope.withValue(true) {
+                check(scope.isActive())
+                var masked = false
+                val failure = runCatching {
+                    scope.withValue(false) {
+                        masked = !scope.isActive()
+                        throw IllegalArgumentException("fixture")
+                    }
+                }.exceptionOrNull()
+                check(masked && failure is IllegalArgumentException)
+                check(scope.isActive())
+            }
+            check(!scope.isActive())
         },
     )
 

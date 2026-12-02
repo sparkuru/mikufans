@@ -61,21 +61,33 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
     }
 
     @Synchronized
-    fun setBlockUpdateEnabled(context: Context, enabled: Boolean): Boolean = runCatching {
+    fun setBlockUpdateEnabled(context: Context, enabled: Boolean): Boolean = setBooleanPreference(
+        context,
+        ModuleSettings.KEY_BLOCK_UPDATE_ENABLED,
+        ModuleSettings.DEFAULT_BLOCK_UPDATE_ENABLED,
+        enabled,
+    )
+
+    @Synchronized
+    fun setPaidEmoticonFixEnabled(context: Context, enabled: Boolean): Boolean = setBooleanPreference(
+        context,
+        ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED,
+        ModuleSettings.DEFAULT_PAID_EMOTICON_FIX_ENABLED,
+        enabled,
+    )
+
+    private fun setBooleanPreference(context: Context, key: String, default: Boolean, enabled: Boolean): Boolean = runCatching {
         val remote = service?.getRemotePreferences(ModuleSettings.PREFS_NAME) ?: return@runCatching false
         val local = context.moduleSettingsPreferences()
-        val previous = local.getBoolean(
-            ModuleSettings.KEY_BLOCK_UPDATE_ENABLED,
-            ModuleSettings.DEFAULT_BLOCK_UPDATE_ENABLED,
-        )
-        saveUpdateBlockingPreference(
+        val previous = local.getBoolean(key, default)
+        saveCoordinatedBooleanPreference(
             enabled = enabled,
             previous = previous,
             writeLocal = { value ->
-                local.edit().putBoolean(ModuleSettings.KEY_BLOCK_UPDATE_ENABLED, value).commit()
+                local.edit().putBoolean(key, value).commit()
             },
             writeRemote = { value ->
-                remote.edit().putBoolean(ModuleSettings.KEY_BLOCK_UPDATE_ENABLED, value).commit()
+                remote.edit().putBoolean(key, value).commit()
             },
         )
     }.getOrDefault(false)
@@ -109,7 +121,7 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
         getSharedPreferences(ModuleSettings.PREFS_NAME, Context.MODE_PRIVATE)
 }
 
-internal fun saveUpdateBlockingPreference(
+internal fun saveCoordinatedBooleanPreference(
     enabled: Boolean,
     previous: Boolean,
     writeLocal: (Boolean) -> Boolean,

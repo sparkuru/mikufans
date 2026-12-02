@@ -8,7 +8,7 @@ class UpdateBlockingSaveTest {
     @Test
     fun `does not save a disabled setting if the remote write fails`() {
         var local = true
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = false,
             previous = true,
             writeLocal = { local = it; true },
@@ -22,7 +22,7 @@ class UpdateBlockingSaveTest {
     @Test
     fun `restores the disabled local value if enabling cannot reach remote settings`() {
         var local = false
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = true,
             previous = false,
             writeLocal = { local = it; true },
@@ -37,7 +37,7 @@ class UpdateBlockingSaveTest {
     fun `restores the remote value if saving the disabled local value fails`() {
         var remote = true
         var localAttempts = 0
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = false,
             previous = true,
             writeLocal = { ++localAttempts > 1 },
@@ -52,7 +52,7 @@ class UpdateBlockingSaveTest {
     fun `persists both values when both writes succeed`() {
         var local = true
         var remote = true
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = false,
             previous = true,
             writeLocal = { local = it; true },
@@ -68,7 +68,7 @@ class UpdateBlockingSaveTest {
     fun `enables both values when both writes succeed`() {
         var local = false
         var remote = false
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = true,
             previous = false,
             writeLocal = { local = it; true },
@@ -84,7 +84,7 @@ class UpdateBlockingSaveTest {
     fun `restores a first write that changes memory before reporting failure`() {
         var local = false
         var attempts = 0
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = true,
             previous = false,
             writeLocal = { value -> local = value; ++attempts > 1 },
@@ -100,7 +100,7 @@ class UpdateBlockingSaveTest {
         var local = true
         var remote = true
         var localAttempts = 0
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = false,
             previous = true,
             writeLocal = { value -> local = value; ++localAttempts > 1 },
@@ -116,7 +116,7 @@ class UpdateBlockingSaveTest {
     fun `retains the enabled local value if remote rollback cannot be confirmed`() {
         var local = false
         var remote = false
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = true,
             previous = false,
             writeLocal = { local = it; true },
@@ -133,7 +133,7 @@ class UpdateBlockingSaveTest {
         var local = true
         var remote = true
         var remoteAttempts = 0
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = false,
             previous = true,
             writeLocal = { local = it; true },
@@ -149,7 +149,7 @@ class UpdateBlockingSaveTest {
     fun `restores the local setting value when a remote write throws after changing state`() {
         var local = true
         var remote = false
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = false,
             previous = true,
             writeLocal = { local = it; true },
@@ -169,7 +169,7 @@ class UpdateBlockingSaveTest {
     fun `keeps remote disabled when local rollback cannot be confirmed`() {
         var local = true
         var remote = true
-        val saved = saveUpdateBlockingPreference(
+        val saved = saveCoordinatedBooleanPreference(
             enabled = false,
             previous = true,
             writeLocal = { value -> if (!value) local = false; false },

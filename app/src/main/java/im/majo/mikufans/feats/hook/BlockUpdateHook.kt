@@ -15,7 +15,7 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 class BlockUpdateHook(env: RoamingEnv) : BaseRoamingHook(env) {
-    private val updatePreference = UpdateBlockingPreference {
+    private val updatePreference = RestartScopedBooleanSetting {
         runCatching {
             ModuleSettingsBridge.instance.getBooleanFromAvailableSources(
                 ModuleSettings.KEY_BLOCK_UPDATE_ENABLED,
@@ -115,15 +115,3 @@ class BlockUpdateHook(env: RoamingEnv) : BaseRoamingHook(env) {
 internal fun findVoidInstanceMethod(type: Class<*>, name: String, vararg parameters: Class<*>): Method? =
     runCatching { type.getDeclaredMethod(name, *parameters) }.getOrNull()
         ?.takeIf { it.returnType == Void.TYPE && !Modifier.isStatic(it.modifiers) }
-
-internal class UpdateBlockingPreference(private val readEnabled: () -> Boolean?) {
-    private var disabledForProcess = false
-
-    @Synchronized
-    fun isEnabled(): Boolean {
-        if (disabledForProcess) return false
-        val enabled = runCatching(readEnabled).getOrNull() ?: return false
-        if (!enabled) disabledForProcess = true
-        return enabled
-    }
-}

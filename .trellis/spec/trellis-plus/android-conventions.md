@@ -231,6 +231,53 @@ val enabled = ModuleSettingsBridge.instance.getBooleanFromAvailableSources(
 
 No application SQL, ORM, or migration convention has been established by the current source. Follow the actual preferences and bridge contracts above rather than inventing a database layer.
 
+### Scenario: account emoticon panel compatibility
+
+#### 1. Scope / trigger
+
+Use this contract when changing [`PaidEmoticonHook.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/PaidEmoticonHook.kt), [`PaidEmoticonCompatibility.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/PaidEmoticonCompatibility.kt), or their setting. It covers the main process of `com.bilibili.app.in` 3.20.4 / 8230800 and the observed video-comment panel. Do not infer purchased entitlement, successful sending, or support for other entry points from the presence of a panel icon.
+
+#### 2. Signatures
+
+- `ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED` identifies a Boolean preference with default `false`; `ModuleRemotePreferences.setPaidEmoticonFixEnabled(context, enabled)` reports whether the coordinated local and remote writes were confirmed.
+- `isSupportedPaidEmoticonVersion(versionName, versionCode)` requires both exact version values; `isPaidEmoticonPanelRequest(url, method)` identifies the single supported panel request.
+- `applyPaidEmoticonIdentity(parameters, compatibleAppKey)` updates an eligible host parameter map; `PaidEmoticonRequestScope.withValue(active, block)` restores the previous thread-local value on exit.
+
+#### 3. Contracts
+
+Only an enabled, readable setting and an HTTPS `GET` to `api.bilibili.com` port 443 or the default port, path `/x/emote/user/panel`, may enter the adapted scope. Reject userinfo, fragments, other paths and hosts. Use the host's `LibBili.f("android")` app key, and change only existing nonblank `mobi_app` and `appkey` entries on the observed `HashMap` when its `access_key` is also nonblank. Leave the access key and other parameters unchanged, and allow the host's existing signing and request flow to run. Never log credentials, full query strings, or account data. The scope must mask nested non-target requests and restore its prior state after normal or exceptional exit; the original interceptor runs once.
+
+The coordinated preference write is not atomic; on an unconfirmed write attempt compensation and show the existing synchronization notice. An unavailable preference must not enable the hook. After a hook instance has observed `false`, it remains disabled until the host is restarted, as the settings text indicates. When comparing enabled and disabled device behavior, wait for the host's panel request to refresh: an initial cached list may reflect the preceding state.
+
+#### 4. Validation and error matrix
+
+| Condition | Required behavior |
+| --- | --- |
+| Unsupported package, process, version, request or missing hook signature | Retain the host's original behavior. |
+| Switch off or preference unavailable | Do not adapt the request. |
+| Missing or blank host identity, access key or compatible app key; unexpected map type | Do not change the parameter map. |
+| Eligible request and identity | Change only `mobi_app` and `appkey`, before the host signs. |
+| Nested non-target request or exception | Do not leak the target scope; restore the previous scope. |
+| Unconfirmed setting write | Attempt compensation and report the unconfirmed synchronization in the UI. |
+
+#### 5. Good / base / bad cases
+
+Good: an eligible panel request uses the compatible identity while retaining the account and host signing. Base: a disabled switch or unrelated request passes through. Bad: changing global client identity, credentials, server response entitlement flags, purchase behavior, or signing logic to obtain an emoticon.
+
+#### 6. Tests required
+
+Run `testDebugUnitTest`, `lintDebug`, `assembleDebug`, `assembleDebugAndroidTest`, and the Android regression runner. Cover version and request boundaries, missing values, untouched parameters, nested scopes, exceptions, thread isolation, unavailable settings, and preference write/compensation failures. On an authorized target device compare the same comment panel after restarting with the switch off and on, wait for refresh, and verify ordinary and target selection without publishing unless separately authorized. Record the actual account/entitlement conditions, real sending, unowned entitlement, other host versions and devices only when independently verified.
+
+#### 7. Wrong vs correct
+
+```kotlin
+// Wrong: applying identity to every host request expands the effect beyond the observed panel.
+applyPaidEmoticonIdentity(parameters, compatibleAppKey)
+
+// Correct: apply it only inside the verified, enabled request scope.
+if (requestScope.isActive()) applyPaidEmoticonIdentity(parameters, compatibleAppKey)
+```
+
 ## Errors and verification
 
 `RoamingRuntime` wraps each constructed hook's `startHook()` call in `runCatching`, logs failures, and continues with later hooks. Factory construction happens outside that catch. The runtime's final installed count is the number of factories selected, not a confirmation that every target method was found or every hook succeeded. `MikufansModule` logs ordinary runtime messages at INFO and messages with throwables at WARN using the `mikufans` tag; remote synchronization failures also use a warning.
