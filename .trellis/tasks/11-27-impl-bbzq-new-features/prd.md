@@ -17,7 +17,7 @@
 | --- | --- |
 | [修复分享短链净化](../archive/2026-11/11-27-fix-share-short-links/prd.md) | 短链分享清理；已归档，验证限制见任务记录。 |
 | [处理更新检测与强制更新](../archive/2026-11/11-27-handle-forced-update/prd.md) | 去更新检测，适配下发强制更新行为；已归档，验证限制见任务记录。 |
-| [支持账号已购表情包](../11-27-support-purchased-emoji/prd.md) | 账号内合法付费表情包适配支持。 |
+| [支持账号已购表情包](../archive/2026-12/11-27-support-purchased-emoji/prd.md) | 账号内合法付费表情包适配支持；已归档，验证限制见任务记录。 |
 | [复制动态中的第三方完整链接](../archive/2026-12/11-27-copy-dynamic-external-links/prd.md) | 动态第三方链接完整复制；已归档，验证限制见任务记录。 |
 | [去除遥测](../11-27-remove-telemetry/prd.md) | 隐私：去遥测。 |
 

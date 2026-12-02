@@ -3,7 +3,7 @@
   "name": "support-purchased-emoji",
   "title": "支持账号已购表情包",
   "description": "适配账号内合法付费表情包的使用",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,8 +11,8 @@
   "creator": "kishidan",
   "assignee": "kishidan",
   "createdAt": "2026-11-27",
-  "completedAt": null,
-  "branch": null,
+  "completedAt": "2026-12-02",
+  "branch": "magical-mirai",
   "base_branch": "magical-mirai",
   "worktree_path": null,
   "commit": null,
@@ -22,5 +22,7 @@
   "parent": "11-27-impl-bbzq-new-features",
   "relatedFiles": [],
   "notes": "",
-  "meta": {}
+  "meta": {
+    "work_commit": "0999eae"
+  }
 }

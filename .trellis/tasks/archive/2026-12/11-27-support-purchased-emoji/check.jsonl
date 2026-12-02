@@ -8,3 +8,6 @@
 {"file": ".trellis/spec/guides/index.md", "reason": "Shared coding thinking guides"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Inspect existing paths and avoid duplication"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Consider host hooks and settings interactions"}
+{"file": ".trellis/tasks/archive/2026-12/11-27-support-purchased-emoji/research/initial-investigation.md", "reason": "Target host and third-party evidence with limitations"}
+{"file": ".trellis/tasks/archive/2026-12/11-27-support-purchased-emoji/research/ui-decisions.md", "reason": "Native settings accessibility and reuse decisions"}
+{"file": ".trellis/tasks/archive/2026-12/11-27-support-purchased-emoji/design.md", "reason": "Task design, constraints and candidate host request boundary"}
