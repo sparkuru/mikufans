@@ -2,6 +2,7 @@ package im.majo.mikufans.feats.hook
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import java.io.IOException
@@ -33,7 +34,7 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
                 putString(
                     REPORT_KEY_STREAMRESULT,
                     "\n${if (failures.isEmpty()) "PASS" else "FAIL"}: " +
-                        "${cases.size - failures.size}/${cases.size} share-link regression cases\n" +
+                        "${cases.size - failures.size}/${cases.size} link regression cases\n" +
                         failures.joinToString("\n"),
                 )
             },
@@ -141,11 +142,72 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
             val actual = ShareLinkPurifier.purifyText(original, false) { "$VIDEO?p=1&t=10" }
             assertEquals(expected, actual)
         },
+        "dynamic external copy preserves an embedded short link without resolving it" to {
+            val original = "otherapp://open?next=https://b23.tv/example?p=2&share_source=test#marker"
+            var redirects = 0
+            val copy = OriginalCopyGuard.preserveDynamicLink {
+                ShareLinkPurifier.purifyClipboardText(original, false) {
+                    redirects++
+                    "$VIDEO?p=1&share_source=test"
+                }
+            }
+            assertEquals(original, copy)
+            assertEquals(0, redirects)
+
+            val ordinaryCopy = OriginalCopyGuard.allow {
+                ShareLinkPurifier.purifyClipboardText(original, false) {
+                    redirects++
+                    "$VIDEO?p=1&share_source=test"
+                }
+            }
+            assertEquals("otherapp://open?next=$VIDEO?p=2&unique_k=2333", ordinaryCopy)
+            assertEquals(1, redirects)
+        },
+        "external intent wrapper agrees with Android and preserves its original" to {
+            assertAndroidUriAgreement(
+                "intent://example.org/item?a=x%2By%26z%3D1#Intent;scheme=https;" +
+                    "package=com.bilibili.app.in;S.browser_fallback_url=https%3A%2F%2Fb23.tv%2Fa;end",
+                DynamicLinkTarget.EXTERNAL,
+            )
+        },
+        "Bilibili intent wrapper agrees with Android" to {
+            assertAndroidUriAgreement(
+                "intent://www.bilibili.com/video/1#Intent;scheme=https;package=org.example;end",
+                DynamicLinkTarget.BILIBILI,
+            )
+        },
+        "external android-app wrapper agrees with Android and preserves its original" to {
+            assertAndroidUriAgreement(
+                "android-app://com.bilibili.app.in/https/example.org/item?a=x%2By%26z%3D1#marker",
+                DynamicLinkTarget.EXTERNAL,
+            )
+        },
+        "Bilibili android-app wrapper agrees with Android" to {
+            assertAndroidUriAgreement(
+                "android-app://org.example/https/www.bilibili.com/video/1?p=2",
+                DynamicLinkTarget.BILIBILI,
+            )
+        },
         "failed share text preserves the original link and punctuation" to {
             val original = "观看：https://bili2233.cn/example?p=2&t=37#marker）。"
             assertEquals(original, ShareLinkPurifier.purifyText(original, false) { null })
         },
     )
+
+    private fun assertAndroidUriAgreement(original: String, expected: DynamicLinkTarget) {
+        val data = Intent.parseUri(original, 0).data?.toString()
+            ?: throw AssertionError("Android did not reconstruct a data URI")
+        assertEquals(expected, classifyDynamicLink(data))
+        assertEquals(expected, classifyDynamicLink(original))
+        var copied: String? = null
+        val consumed = copyDynamicExternalLinkIfEligible(original, true) { link ->
+            copied = OriginalCopyGuard.preserveDynamicLink {
+                ShareLinkPurifier.purifyClipboardText(link, false, ::unexpectedResolution)
+            }
+        }
+        assertEquals(expected == DynamicLinkTarget.EXTERNAL, consumed)
+        assertEquals(if (consumed) original else null, copied)
+    }
 
     private fun assertFallback(redirect: (String) -> String?) {
         val original = "https://b23.tv/example?p=2&t=37&share_source=test#marker"

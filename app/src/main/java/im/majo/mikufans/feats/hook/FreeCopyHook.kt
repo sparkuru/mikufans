@@ -26,7 +26,7 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
         env.hookBefore(method) { param ->
             runCatching {
                 if (!isRemoveDirectCopyEnabled()) return@runCatching
-                if (allowOriginalCopy.get() == true) return@runCatching
+                if (OriginalCopyGuard.isAllowed()) return@runCatching
 
                 val clip = param.args.firstOrNull() as? ClipData ?: return@runCatching
                 val text = extractText(clip) ?: return@runCatching
@@ -133,7 +133,7 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
                     .setMessage(text)
                     .setPositiveButton(labels.second) { _, _ ->
                         val clipboard = activity.getSystemService(ClipboardManager::class.java)
-                        runWithOriginalCopy {
+                        OriginalCopyGuard.allow {
                             clipboard.setPrimaryClip(clip)
                         }
                     }
@@ -151,7 +151,7 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
             if (!shown) {
                 runCatching {
                     val clipboard = env.hostContext.getSystemService(ClipboardManager::class.java)
-                    runWithOriginalCopy { clipboard.setPrimaryClip(clip) }
+                    OriginalCopyGuard.allow { clipboard.setPrimaryClip(clip) }
                 }.onFailure { throwable ->
                     log("FreeCopy could not restore original copy", throwable)
                 }
@@ -160,18 +160,8 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
         return true
     }
 
-    private fun runWithOriginalCopy(block: () -> Unit) {
-        allowOriginalCopy.set(true)
-        try {
-            block()
-        } finally {
-            allowOriginalCopy.remove()
-        }
-    }
-
     private companion object {
         private val callbacksRegistered = AtomicBoolean(false)
-        private val allowOriginalCopy = ThreadLocal<Boolean>()
         private val activeCopyDialog = AtomicReference<WeakReference<AlertDialog>?>()
         private val BV_ID_REGEX = Regex("""BV[a-zA-Z0-9]{10}""")
         private val SHARE_LINK_HOSTS = listOf("bilibili.com", "b23.tv", "bili2233.cn")

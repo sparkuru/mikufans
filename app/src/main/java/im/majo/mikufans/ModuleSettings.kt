@@ -45,6 +45,7 @@ object ModuleSettings {
     const val KEY_BLOCK_LIVE_ROOM_QOE_POPUP_ENABLED = "block_live_room_qoe_popup_enabled"
     const val KEY_DISABLE_LONG_PRESS_COPY_ENABLED = "disable_long_press_copy_enabled"
     const val KEY_ENHANCE_LONG_PRESS_COPY_ENABLED = "enhance_long_press_copy_enabled"
+    const val KEY_COPY_DYNAMIC_EXTERNAL_LINK_ENABLED = "copy_dynamic_external_link_enabled"
     const val KEY_CUSTOM_BOTTOM_BAR_ENABLED = "custom_bottom_bar_enabled"
     const val KEY_HIDDEN_BOTTOM_BAR_ITEMS = "hidden_bottom_bar_items"
     const val KEY_KNOWN_BOTTOM_BAR_ITEMS = "known_bottom_bar_items"
@@ -278,6 +279,9 @@ object ModuleSettings {
 
     fun isEnhanceLongPressCopyEnabled(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(KEY_ENHANCE_LONG_PRESS_COPY_ENABLED, false)
+
+    fun isCopyDynamicExternalLinkEnabled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_COPY_DYNAMIC_EXTERNAL_LINK_ENABLED, false)
 
     fun isPurifyShareEnabled(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(KEY_PURIFY_SHARE_ENABLED, false)

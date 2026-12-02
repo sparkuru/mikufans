@@ -174,7 +174,7 @@ class ShareHook(env: RoamingEnv) : BaseRoamingHook(env) {
             val clip = param.args.firstOrNull() as? ClipData ?: return@hookBefore
             val text = clip.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
                 ?: return@hookBefore
-            val purified = purifyText(text, transformAv)
+            val purified = ShareLinkPurifier.purifyClipboardText(text, transformAv)
             if (purified != text) {
                 param.args[0] = ClipData.newPlainText(clip.description.label, purified)
             }

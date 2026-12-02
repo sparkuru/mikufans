@@ -152,6 +152,16 @@ class SettingsContentFactory(
     private fun copyRows(): List<View> {
         return listOf(
             createSwitchRow(
+                context.getString(R.string.copy_dynamic_external_link_title),
+                context.getString(R.string.copy_dynamic_external_link_summary),
+                ModuleSettings.KEY_COPY_DYNAMIC_EXTERNAL_LINK_ENABLED,
+                false,
+            ) { switch ->
+                switch.contentDescription = context.getString(R.string.copy_dynamic_external_link_title)
+                switch.minimumWidth = dp(48)
+                switch.minimumHeight = dp(48)
+            },
+            createSwitchRow(
                 context.getString(R.string.copy_disable_title),
                 context.getString(R.string.copy_disable_summary),
                 ModuleSettings.KEY_DISABLE_LONG_PRESS_COPY_ENABLED,

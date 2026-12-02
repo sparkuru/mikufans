@@ -80,6 +80,9 @@
     <string name="copy_disable_summary">禁用应用内各处的长按直接复制行为，防止误触。</string>
     <string name="copy_enhance_title">长按自由复制</string>
     <string name="copy_enhance_summary">需先开启“去除长按复制”，拦截复制动作并弹出文本选择窗口。</string>
+    <string name="copy_dynamic_external_link_title">复制动态中的外部链接</string>
+    <string name="copy_dynamic_external_link_summary">点击动态中的第三方链接时复制完整地址，站内链接正常跳转。</string>
+    <string name="copy_dynamic_external_link_done">已复制链接</string>
 
     <!-- 啟動與首頁 -->
     <string name="startup_skip_splash_title">跳过开屏广告</string>

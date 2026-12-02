@@ -22,7 +22,7 @@ Reflection helpers may return `null`, and individual method helpers may return z
 
 #### 1. Scope / trigger
 
-Use this contract when changing [`ShareHook.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/ShareHook.kt), [`ShareLinkPurifier.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/ShareLinkPurifier.kt), or [`FreeCopyHook.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/FreeCopyHook.kt). The two hooks can intercept the same host clipboard operation. On the Android 11 development board, `com.bilibili.app.in` 3.20.4 could not resolve the module package by name, although libxposed supplied its application information.
+Use this contract when changing [`ShareHook.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/ShareHook.kt), [`ShareLinkPurifier.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/ShareLinkPurifier.kt), or [`FreeCopyHook.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/FreeCopyHook.kt). The two hooks can intercept the same host clipboard operation. Also apply the dynamic-link scenario below when coordinating their behavior with a dynamic link copy. On the Android 11 development board, `com.bilibili.app.in` 3.20.4 could not resolve the module package by name, although libxposed supplied its application information.
 
 #### 2. Signatures
 
@@ -67,6 +67,58 @@ val resources = hostContext.packageManager.getResourcesForApplication(xposed.mod
 ```
 
 Resource lookup and dialog creation can still fail; handle those failures at the clipboard boundary rather than claiming that a copy occurred.
+
+### Scenario: dynamic external links and clipboard hooks
+
+#### 1. Scope / trigger
+
+Apply this contract when changing dynamic-link copying, [`DynamicLinkTarget.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/DynamicLinkTarget.kt), [`OriginalCopyGuard.kt`](../../../app/src/main/java/im/majo/mikufans/feats/hook/OriginalCopyGuard.kt), or the clipboard paths of `ShareHook` and `FreeCopyHook`. Controlled Android 11 observations for International 3.20.4 are recorded in the dynamic-link task's `research/host-click-path.md`.
+
+#### 2. Signatures
+
+- `ModuleSettings.KEY_COPY_DYNAMIC_EXTERNAL_LINK_ENABLED` is the Boolean preference for the independent setting; its default is `false`.
+- `classifyDynamicLink(raw: String?): DynamicLinkTarget` returns `BILIBILI`, `EXTERNAL`, or `UNKNOWN`; `copyDynamicExternalLinkIfEligible` passes the original string to its copy callback only for an enabled, identifiable external target.
+- `OriginalCopyGuard.allow` permits an existing free-copy operation; `OriginalCopyGuard.preserveDynamicLink` additionally protects one dynamic-link copy from share purification. Both restore their previous thread-local state after nesting or exceptions.
+- On the observed target, `com.bilibili.bplus.followinglist.widget.span.e.onClick(View)` receives a `DescTextView`; the span's `b` field refers to `Description`. Its `b` is the node type, `c` is the general URI, and `i` is the optional goods object. The goods object's `t.b` is its promotional jump URL. These names are version-specific observations, not a compatibility promise for other versions.
+
+#### 3. Contracts
+
+The Hook runs only in the main process of `com.bilibili.app.in` 3.20.4 / 8230800, and only for the observed dynamic-text view and matching reflected signatures. For a type 6 node with a goods object, classify and copy the original goods jump URL, not the general URI: the host supplies the goods field to its jump helper and these two strings are not guaranteed equal. If the required goods value cannot be read or identified, preserve the original click. Other nodes, including type 6 without a goods object, use the general URI as in the host's regular path. Copy identifiable third-party links as the complete original string without resolving redirects or removing query parameters, and leave Bilibili targets to the host. The classifier compares normalized hosts on label boundaries, not by substring; `bilibili.com`, `bilibili.tv`, `b23.tv`, `bili2233.cn` and their subdomains are treated as Bilibili, as are exact short-link hosts `bili22.cn`, `bili23.cn`, `bili33.cn` and the `bilibili:`, `bili:`, `abiliav:`, `bilibili.oauth:` routes. The target manifest also declares `/video/` paths on exact hosts `bilibili.cn`, `www.bilibili.cn`, `m.acg.tv`, `bilibili.kankanews.com` and `bilibili.smgbb.cn`; only those paths get the same treatment. Supported Android wrapper URIs are classified from their reconstructed inner data while the complete wrapper is copied unchanged. Unrecognized, malformed or ambiguous targets remain under host control.
+
+The target manifest declares `bilibili://browser` and `bilibili://external` routes, which currently retain the host's behavior like other `bilibili:` routes. Their occurrence in dynamic spans and the semantics of any embedded target have not been verified; do not claim that wrapped third-party targets are copied or infer decoding rules without evidence from an actual dynamic sample.
+
+Set the dynamic-link guard only around the synchronous clipboard write. The guard must prevent both FreeCopy interception and `ShareHook`'s clipboard purifier for that write: a non-web external URI can contain an unencoded Bilibili URL that the share regex would otherwise rewrite or resolve. Ordinary `allow` calls from FreeCopy still pass through normal share purification. If clipboard copying fails, leave the original click in control; feedback failure after a successful copy must not trigger the original click. Do not log copied addresses or private data.
+
+#### 4. Validation and error matrix
+
+| Condition | Required behavior |
+| --- | --- |
+| Setting disabled, target host unsupported, class or signature absent | Leave the original click in control; log relevant initialization failures without link content. |
+| Recognized Bilibili route or host | Preserve the host's existing navigation. |
+| Type 6 node has goods with a jump URL different from the general URI | Classify and copy the goods jump URL; do not substitute the general URI. |
+| Type 6 node has goods but its jump URL is missing or invalid | Preserve the original click; do not guess from the general URI. |
+| Recognized external target, including a supported Android wrapper | Copy the entire original string and consume the click only after the clipboard write succeeds. |
+| Missing, malformed or ambiguous target; clipboard write fails | Preserve the original click and do not report copy success. |
+| External dynamic URI embeds an unencoded Bilibili short link while share purification is enabled | Preserve the entire external URI and do not invoke the short-link resolver. |
+| An ordinary FreeCopy fallback uses `allow` | Keep the existing share-purification behavior. |
+
+#### 5. Good / base / bad cases
+
+Good: clicking a recognized external link copies its original query and fragment while share purification and free copy are enabled. Base: a Bilibili topic keeps navigating in-app. Bad: classifying `bilibili.com.example.org` as Bilibili, rewriting an embedded `b23.tv` link, or swallowing the click when clipboard access fails.
+
+#### 6. Tests required
+
+Run `testDebugUnitTest`, `lintDebug`, `assembleDebug`, and `assembleDebugAndroidTest`; run the task's Android instrumentation runner, including its `Intent.parseUri` comparisons and embedded-short-link guard case. Cover goods URL selection when it differs from the general URI and when it is unavailable. On the target host test the setting on and off, actual external and Bilibili links, share purification and free-copy combinations, and original free-copy selection and cancel behavior. Record device/host version, unverified dynamic entry points or URI formats, and any limits of comparing the copied value with the host's later routing target.
+
+#### 7. Wrong vs correct
+
+```kotlin
+// The FreeCopy-only guard still allows ShareHook to rewrite embedded links.
+OriginalCopyGuard.allow { clipboard.setPrimaryClip(clip) }
+
+// The dynamic-link scope protects this single write from both hooks.
+OriginalCopyGuard.preserveDynamicLink { clipboard.setPrimaryClip(clip) }
+```
 
 ### Scenario: Android API boundaries for hooks and settings navigation
 

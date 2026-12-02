@@ -6,6 +6,16 @@ import java.net.URL
 import java.util.Locale
 
 internal object ShareLinkPurifier {
+    fun purifyClipboardText(text: String, transformAv: Boolean): String =
+        purifyClipboardText(text, transformAv, ::requestShortLinkRedirect)
+
+    internal fun purifyClipboardText(
+        text: String,
+        transformAv: Boolean,
+        redirect: (String) -> String?,
+    ): String =
+        if (OriginalCopyGuard.isDynamicLink()) text else purifyText(text, transformAv, redirect)
+
     fun purifyText(text: String, transformAv: Boolean): String =
         purifyText(text, transformAv, ::requestShortLinkRedirect)
 

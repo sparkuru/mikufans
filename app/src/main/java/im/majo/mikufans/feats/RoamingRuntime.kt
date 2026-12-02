@@ -10,6 +10,7 @@ import im.majo.mikufans.feats.hook.AutoLikeHook
 import im.majo.mikufans.feats.hook.AccessKeyHook
 import im.majo.mikufans.feats.hook.ChronosPromotionHook
 import im.majo.mikufans.feats.hook.DownloadThreadHook
+import im.majo.mikufans.feats.hook.DynamicExternalLinkHook
 import im.majo.mikufans.feats.hook.TeenagersModeHook
 import im.majo.mikufans.feats.hook.TryFreeQualityHook
 import im.majo.mikufans.feats.hook.FreeCopyHook
@@ -76,6 +77,7 @@ object RoamingRuntime {
                 ::BlockUpdateHook,
                 ::ShareHook,
                 ::FreeCopyHook,
+                ::DynamicExternalLinkHook,
                 ::BottomBarHook,
                 ::HomeComponentHideHook,
                 ::HomeRecommendAdHook,
