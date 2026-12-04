@@ -8,3 +8,7 @@
 {"file": ".trellis/spec/guides/index.md", "reason": "Shared coding thinking guides"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Inspect existing paths and avoid duplication"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Consider host hooks and settings interactions"}
+{"file": ".trellis/tasks/archive/2026-12/11-27-remove-telemetry/design.md", "reason": "Task-specific boundaries and candidate paths"}
+{"file": ".trellis/tasks/archive/2026-12/11-27-remove-telemetry/research/initial-investigation.md", "reason": "Evidence-backed host telemetry paths and limitations"}
+{"file": ".trellis/tasks/archive/2026-12/11-27-remove-telemetry/research/ui-decisions.md", "reason": "Settings interaction and accessibility requirements"}
+{"file": ".trellis/spec/trellis-plus/telemetry-conventions.md", "reason": "Telemetry hooks settings and failure contracts"}
