@@ -215,3 +215,37 @@ Add scoped compatibility for the International 3.20.4 comment emoticon panel; th
 ### Next Steps
 
 - Telemetry remains in planning; unowned-entitlement rejection and other host or Android versions remain unverified.
+
+
+## Session 7: Reduce selected telemetry
+<!-- trellis-session: v=2 fp=4d21dd9ffcd250f2 -->
+
+**Date**: 2026-12-04
+**Task**: Reduce selected telemetry
+**Branch**: `magical-mirai`
+
+### Summary
+
+Implemented and archived default-off telemetry reduction for International 3.20.4; the user accepted the recorded coverage and APM limitations.
+
+### Main Changes
+
+- Narrow Firebase explicit events, APM reporting and Bugly initialization with version, process and settings guards.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4687ab4` | feat: reduce selected telemetry on international app |
+
+### Testing
+
+- [OK] 54 JVM tests, 29 Android regression cases, lint and debug builds; Android 11 on/off, settings and playback checks.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- The parent BBZQ feature task retains separate integration acceptance.
