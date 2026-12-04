@@ -66,6 +66,8 @@ object ModuleSettings {
     const val KEY_COMMENT_PICTURE_VIEW = "vid_comment_picture_view"
     const val KEY_PAID_EMOTICON_FIX_ENABLED = "paid_emoticon_fix_enabled"
     const val DEFAULT_PAID_EMOTICON_FIX_ENABLED = false
+    const val KEY_REDUCE_TELEMETRY_ENABLED = "reduce_telemetry_enabled"
+    const val DEFAULT_REDUCE_TELEMETRY_ENABLED = false
     const val KEY_MINE_REMOVE_VIP = "mine_remove_vip"
     const val KEY_MINE_KEEP_VIP_SPACE = "mine_keep_vip_space"
 

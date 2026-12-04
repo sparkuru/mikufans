@@ -88,6 +88,9 @@ class SettingsContentFactory(
                 pageRoot.addView(createSectionLabel(context.getString(R.string.section_startup_purify)))
                 pageRoot.addView(createSectionCard(startupRows()))
 
+                pageRoot.addView(createSectionLabel(context.getString(R.string.section_privacy)))
+                pageRoot.addView(createSectionCard(privacyRows()))
+
                 pageRoot.addView(createSectionLabel(context.getString(R.string.section_download_features)))
                 pageRoot.addView(createSectionCard(downloadRows()))
 
@@ -188,31 +191,13 @@ class SettingsContentFactory(
                 ModuleSettings.KEY_SKIP_SPLASH_AD_ENABLED,
                 true,
             ),
-            createSwitchRow(
+            createCoordinatedSwitchRow(
                 context.getString(R.string.startup_block_update_title),
                 context.getString(R.string.startup_block_update_summary),
                 ModuleSettings.KEY_BLOCK_UPDATE_ENABLED,
                 ModuleSettings.DEFAULT_BLOCK_UPDATE_ENABLED,
-            ) { switch ->
-                switch.contentDescription = context.getString(R.string.startup_block_update_title)
-                switch.minimumWidth = dp(48)
-                switch.minimumHeight = dp(48)
-                switch.setOnCheckedChangeListener { button, isChecked ->
-                    if (!refreshing && !ModuleRemotePreferences.setBlockUpdateEnabled(context, isChecked)) {
-                        refreshing = true
-                        try {
-                            button.isChecked = runCatching {
-                                prefs.getBoolean(
-                                    ModuleSettings.KEY_BLOCK_UPDATE_ENABLED,
-                                    ModuleSettings.DEFAULT_BLOCK_UPDATE_ENABLED,
-                                )
-                            }.getOrDefault(!isChecked)
-                        } finally {
-                            refreshing = false
-                        }
-                        Toast.makeText(context, R.string.settings_sync_unconfirmed, Toast.LENGTH_SHORT).show()
-                    }
-                }
+            ) { enabled ->
+                ModuleRemotePreferences.setBlockUpdateEnabled(context, enabled)
             },
             createSwitchRow(
                 context.getString(R.string.startup_block_teenagers_title),
@@ -222,6 +207,17 @@ class SettingsContentFactory(
             ),
         )
     }
+
+    private fun privacyRows(): List<View> = listOf(
+        createCoordinatedSwitchRow(
+            context.getString(R.string.privacy_reduce_telemetry_title),
+            context.getString(R.string.privacy_reduce_telemetry_summary),
+            ModuleSettings.KEY_REDUCE_TELEMETRY_ENABLED,
+            ModuleSettings.DEFAULT_REDUCE_TELEMETRY_ENABLED,
+        ) { enabled ->
+            ModuleRemotePreferences.setReduceTelemetryEnabled(context, enabled)
+        },
+    )
 
     private fun downloadRows(): List<View> {
         val rows = mutableListOf<View>()
@@ -465,31 +461,13 @@ class SettingsContentFactory(
                 ModuleSettings.KEY_COMMENT_PICTURE_VIEW,
                 false,
             ),
-            createSwitchRow(
+            createCoordinatedSwitchRow(
                 context.getString(R.string.comment_paid_emoticon_title),
                 context.getString(R.string.comment_paid_emoticon_summary),
                 ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED,
                 ModuleSettings.DEFAULT_PAID_EMOTICON_FIX_ENABLED,
-            ) { switch ->
-                switch.contentDescription = context.getString(R.string.comment_paid_emoticon_title)
-                switch.minimumWidth = dp(48)
-                switch.minimumHeight = dp(48)
-                switch.setOnCheckedChangeListener { button, isChecked ->
-                    if (!refreshing && !ModuleRemotePreferences.setPaidEmoticonFixEnabled(context, isChecked)) {
-                        refreshing = true
-                        try {
-                            button.isChecked = runCatching {
-                                prefs.getBoolean(
-                                    ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED,
-                                    ModuleSettings.DEFAULT_PAID_EMOTICON_FIX_ENABLED,
-                                )
-                            }.getOrDefault(!isChecked)
-                        } finally {
-                            refreshing = false
-                        }
-                        Toast.makeText(context, R.string.settings_sync_unconfirmed, Toast.LENGTH_SHORT).show()
-                    }
-                }
+            ) { enabled ->
+                ModuleRemotePreferences.setPaidEmoticonFixEnabled(context, enabled)
             },
         )
     }
@@ -996,6 +974,29 @@ class SettingsContentFactory(
         }
     }
 
+    private fun createCoordinatedSwitchRow(
+        title: String,
+        summary: String,
+        key: String,
+        defaultValue: Boolean,
+        save: (Boolean) -> Boolean,
+    ): View = createSwitchRow(title, summary, key, defaultValue) { switch ->
+        switch.contentDescription = title
+        switch.minimumWidth = dp(48)
+        switch.minimumHeight = dp(48)
+        switch.setOnCheckedChangeListener { button, isChecked ->
+            if (!refreshing && !save(isChecked)) {
+                refreshing = true
+                try {
+                    button.isChecked = runCatching { prefs.getBoolean(key, defaultValue) }.getOrDefault(!isChecked)
+                } finally {
+                    refreshing = false
+                }
+                Toast.makeText(context, R.string.settings_sync_unconfirmed, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun createSwitchRow(
         title: String,
         summary: String,
@@ -1005,7 +1006,8 @@ class SettingsContentFactory(
     ): View {
         val switchView = Switch(context).apply {
             isChecked = if (key == ModuleSettings.KEY_BLOCK_UPDATE_ENABLED ||
-                key == ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED
+                key == ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED ||
+                key == ModuleSettings.KEY_REDUCE_TELEMETRY_ENABLED
             ) {
                 runCatching { prefs.getBoolean(key, defaultValue) }.getOrDefault(defaultValue)
             } else {

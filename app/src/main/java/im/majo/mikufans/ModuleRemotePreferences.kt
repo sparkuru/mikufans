@@ -76,6 +76,14 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
         enabled,
     )
 
+    @Synchronized
+    fun setReduceTelemetryEnabled(context: Context, enabled: Boolean): Boolean = setBooleanPreference(
+        context,
+        ModuleSettings.KEY_REDUCE_TELEMETRY_ENABLED,
+        ModuleSettings.DEFAULT_REDUCE_TELEMETRY_ENABLED,
+        enabled,
+    )
+
     private fun setBooleanPreference(context: Context, key: String, default: Boolean, enabled: Boolean): Boolean = runCatching {
         val remote = service?.getRemotePreferences(ModuleSettings.PREFS_NAME) ?: return@runCatching false
         val local = context.moduleSettingsPreferences()
