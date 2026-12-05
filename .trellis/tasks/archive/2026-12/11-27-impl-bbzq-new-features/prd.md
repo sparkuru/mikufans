@@ -2,11 +2,11 @@
 
 ## 目标
 
-将 [readme.md 的未完成事项](../../../readme.md)整理为可独立规划、实施和验收的工作，继续维护 Mikufans 对 Bilibili 国际版 `com.bilibili.app.in` 3.20.4 的支持。
+将 [readme.md 的未完成事项](../../../../../readme.md)整理为可独立规划、实施和验收的工作，继续维护 Mikufans 对 Bilibili 国际版 `com.bilibili.app.in` 3.20.4 的支持。
 
 ## 已知背景
 
-- 项目基于 BBZQ v1.0.3（`15ed308`），原版功能与目标见 [bbzq-v1.0.3-readme.md](../../../bbzq-v1.0.3-readme.md)。
+- 项目基于 BBZQ v1.0.3（`15ed308`），原版功能与目标见 [bbzq-v1.0.3-readme.md](../../../../../bbzq-v1.0.3-readme.md)。
 - 原任务对应 README 中两项修复和三项新增需求；五个子任务已分别细化、完成并归档，未覆盖场景按各子任务的用户确认记录保留。
 - `archive/apks/bilibili-international-3.20.4/` 包含目标版本的 base APK 和拆分 APK；存在文件不代表目标设备或功能已验证。
 - 现有项目规范、偏好设置与宿主兼容性、第三方声明及真实用户数据必须得到保留。各子任务应先检查已有实现和目标 APK，并在适用时参考 README 列出的上游和第三方项目。
@@ -15,11 +15,11 @@
 
 | 子任务 | README 事项 |
 | --- | --- |
-| [修复分享短链净化](../archive/2026-11/11-27-fix-share-short-links/prd.md) | 短链分享清理；已归档，验证限制见任务记录。 |
-| [处理更新检测与强制更新](../archive/2026-11/11-27-handle-forced-update/prd.md) | 去更新检测，适配下发强制更新行为；已归档，验证限制见任务记录。 |
-| [支持账号已购表情包](../archive/2026-12/11-27-support-purchased-emoji/prd.md) | 账号内合法付费表情包适配支持；已归档，验证限制见任务记录。 |
-| [复制动态中的第三方完整链接](../archive/2026-12/11-27-copy-dynamic-external-links/prd.md) | 动态第三方链接完整复制；已归档，验证限制见任务记录。 |
-| [去除遥测](../archive/2026-12/11-27-remove-telemetry/prd.md) | 隐私：去遥测；已归档，验证限制见任务记录。 |
+| [修复分享短链净化](../../2026-11/11-27-fix-share-short-links/prd.md) | 短链分享清理；已归档，验证限制见任务记录。 |
+| [处理更新检测与强制更新](../../2026-11/11-27-handle-forced-update/prd.md) | 去更新检测，适配下发强制更新行为；已归档，验证限制见任务记录。 |
+| [支持账号已购表情包](../11-27-support-purchased-emoji/prd.md) | 账号内合法付费表情包适配支持；已归档，验证限制见任务记录。 |
+| [复制动态中的第三方完整链接](../11-27-copy-dynamic-external-links/prd.md) | 动态第三方链接完整复制；已归档，验证限制见任务记录。 |
+| [去除遥测](../11-27-remove-telemetry/prd.md) | 隐私：去遥测；已归档，验证限制见任务记录。 |
 
 父任务负责需求映射与最终集成验收；各子任务负责各自的需求细化、实现和验证。上表仅按 README 顺序排列，不表示实施优先级或依赖关系。
 
