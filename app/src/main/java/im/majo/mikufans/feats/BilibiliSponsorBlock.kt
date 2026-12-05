@@ -10,10 +10,12 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-class BilibiliSponsorBlock(
+class BilibiliSponsorBlock internal constructor(
     private val bvid: String,
     private val cid: String,
     private val enabledCategories: Set<String>,
+    private val requestClient: OkHttpClient = httpClient,
+    private val requestBaseUrls: List<String> = BASE_URLS,
 ) {
     fun getSegments(): FetchResult {
         val trimmedBvid = bvid.trim()
@@ -29,10 +31,11 @@ class BilibiliSponsorBlock(
         }
 
         val hashPrefix = trimmedBvid.sha256().take(HASH_PREFIX_LENGTH)
-        val result = BASE_URLS.asSequence()
-            .map { baseUrl -> fetchSegments(buildRequest(baseUrl, hashPrefix), trimmedBvid) }
-            .firstOrNull { it.status != FetchStatus.FAILED && it.status != FetchStatus.NOT_FOUND }
-            ?: fetchSegments(buildRequest(BASE_URLS.last(), hashPrefix), trimmedBvid)
+        var result = FetchResult(FetchStatus.FAILED, emptyList())
+        for (baseUrl in requestBaseUrls) {
+            result = fetchSegments(buildRequest(baseUrl, hashPrefix), trimmedBvid)
+            if (result.status != FetchStatus.FAILED && result.status != FetchStatus.NOT_FOUND) break
+        }
         if (result.status.shouldCache) {
             cache[trimmedBvid] = CacheEntry(result)
         }
@@ -50,7 +53,7 @@ class BilibiliSponsorBlock(
 
     private fun fetchSegments(request: Request, targetBvid: String): FetchResult {
         return try {
-            httpClient.newCall(request).execute().use { response ->
+            requestClient.newCall(request).execute().use { response ->
                 val statusCode = response.code
                 when {
                     statusCode == 404 -> FetchResult(FetchStatus.NOT_FOUND, emptyList(), statusCode)
@@ -119,10 +122,14 @@ class BilibiliSponsorBlock(
 
         val start = segmentArray.optDouble(0, Double.NaN)
         val end = segmentArray.optDouble(1, Double.NaN)
-        if (!start.isFinite() || !end.isFinite() || end <= start) return null
+        if (!start.isFinite() || !end.isFinite() || start < 0 || end <= start) return null
+
+        val startSeconds = start.toFloat()
+        val endSeconds = end.toFloat()
+        if (!startSeconds.isFinite() || !endSeconds.isFinite() || endSeconds <= startSeconds) return null
 
         return Segment(
-            segment = floatArrayOf(start.toFloat(), end.toFloat()),
+            segment = floatArrayOf(startSeconds, endSeconds),
             cid = optString("cid"),
             uuid = optString("UUID"),
             category = optString("category"),
@@ -149,9 +156,8 @@ class BilibiliSponsorBlock(
 
     private fun FetchResult.filterByCid(targetCid: String): FetchResult {
         if (segments.isEmpty()) return this
-        if (targetCid.isBlank()) return this
 
-        val filtered = segments.filter { it.cid.isBlank() || it.cid == targetCid }
+        val filtered = if (targetCid.isBlank()) emptyList() else segments.filter { it.cid == targetCid }
         return copy(
             status = if (filtered.isEmpty() && status == FetchStatus.SUCCESS) FetchStatus.EMPTY else status,
             segments = filtered,

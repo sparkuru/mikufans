@@ -1005,6 +1005,10 @@ class SettingsContentFactory(
         onSwitchReady: ((Switch) -> Unit)? = null,
     ): View {
         val switchView = Switch(context).apply {
+            if (isSkipVideoAdSwitchKey(key)) {
+                contentDescription = title
+                minimumHeight = dp(48)
+            }
             isChecked = if (key == ModuleSettings.KEY_BLOCK_UPDATE_ENABLED ||
                 key == ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED ||
                 key == ModuleSettings.KEY_REDUCE_TELEMETRY_ENABLED
@@ -1031,17 +1035,10 @@ class SettingsContentFactory(
     }
 
     private fun handleSwitchChanged(key: String, isChecked: Boolean) {
-        val editor = prefs.edit().putBoolean(key, isChecked)
-        if (key == ModuleSettings.KEY_SKIP_VIDEO_AD_ENABLED && isChecked) {
-            editor.putBoolean(ModuleSettings.KEY_SKIP_VIDEO_AD_AUTO_LIKE_ENABLED, true)
-        }
-        editor.apply()
+        prefs.edit().putBoolean(key, isChecked).apply()
 
         if (isSkipVideoAdSwitchKey(key)) {
             ModuleSettings.refreshSkipVideoAdCache(prefs)
-        }
-        if (key == ModuleSettings.KEY_SKIP_VIDEO_AD_AUTO_LIKE_ENABLED && !isChecked) {
-            showSkipVideoAdAutoLikeDisableDialog()
         }
         if (shouldRefreshAfterSwitchChanged(key)) {
             refresh()
@@ -1086,32 +1083,6 @@ class SettingsContentFactory(
                 setTextColor(SUMMARY_COLOR)
                 setPadding(0, dp(4), 0, 0)
             })
-        }
-    }
-
-    private fun showSkipVideoAdAutoLikeDisableDialog() {
-        val dialog = AlertDialog.Builder(context)
-            .setTitle(context.getString(R.string.skip_video_ad_auto_like_disable_dialog_title))
-            .setMessage(context.getString(R.string.skip_video_ad_auto_like_disable_dialog_message))
-            .setNegativeButton(R.string.skip_video_ad_auto_like_disable_dialog_confirm, null)
-            .setPositiveButton(R.string.skip_video_ad_auto_like_disable_dialog_cancel) { _, _ ->
-                restoreSkipVideoAdAutoLikeEnabled()
-            }
-            .setOnCancelListener {
-                restoreSkipVideoAdAutoLikeEnabled()
-            }
-            .show()
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(DISABLE_CONFIRM_COLOR)
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(CANCEL_ACTION_COLOR)
-    }
-
-    private fun restoreSkipVideoAdAutoLikeEnabled() {
-        prefs.edit().putBoolean(ModuleSettings.KEY_SKIP_VIDEO_AD_AUTO_LIKE_ENABLED, true).apply()
-        ModuleSettings.refreshSkipVideoAdCache(prefs)
-        if (::skipVideoAdAutoLikeSwitch.isInitialized) {
-            refreshing = true
-            skipVideoAdAutoLikeSwitch.isChecked = true
-            refreshing = false
         }
     }
 
@@ -1358,8 +1329,6 @@ class SettingsContentFactory(
         private val PAGE_BACKGROUND = Color.parseColor("#F6F7F8")
         private val TITLE_COLOR = Color.parseColor("#18191C")
         private val SUMMARY_COLOR = Color.parseColor("#9499A0")
-        private val DISABLE_CONFIRM_COLOR = Color.parseColor("#F6B000")
-        private val CANCEL_ACTION_COLOR = Color.parseColor("#00A1D6")
         private const val VERSION_TAP_WINDOW_MS = 1500L
     }
 }

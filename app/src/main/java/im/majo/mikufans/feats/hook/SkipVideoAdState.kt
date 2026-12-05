@@ -1,6 +1,7 @@
 package im.majo.mikufans.feats.hook
 
 import android.view.View
+import im.majo.mikufans.ModuleSettings
 import im.majo.mikufans.feats.BilibiliSponsorBlock
 import java.util.Collections
 import java.util.WeakHashMap
@@ -12,7 +13,7 @@ object SkipVideoAdState {
 
     private val markerStates = ConcurrentHashMap<String, TimelineMarkerState>()
     private val loadingSegmentRequests = ConcurrentHashMap.newKeySet<String>()
-    private val loadedSegmentRequests = ConcurrentHashMap.newKeySet<String>()
+    private val loadedSegmentRequests = ConcurrentHashMap<String, Long>()
     private val failedSegmentRequests = ConcurrentHashMap<String, Long>()
 
     private val controllerVideoKeys = Collections.synchronizedMap(WeakHashMap<Any, String>())
@@ -114,8 +115,9 @@ object SkipVideoAdState {
     ) {
         if (enabledCategories.isEmpty()) return
 
-        val requestKey = buildRequestKey(identity, enabledCategories)
-        if (requestKey in loadedSegmentRequests) return
+        val requestKey = identity.key
+        val loadedAt = loadedSegmentRequests[requestKey]
+        if (loadedAt != null && System.currentTimeMillis() - loadedAt < SEGMENT_REFRESH_MS) return
 
         val failedAt = failedSegmentRequests[requestKey]
         if (failedAt != null && System.currentTimeMillis() - failedAt < FAILED_RETRY_DELAY_MS) return
@@ -128,25 +130,25 @@ object SkipVideoAdState {
                     segments = emptyList(),
                 )
                 for (attempt in 0 until FETCH_RETRY_COUNT) {
-                    result = BilibiliSponsorBlock(identity.bvid, identity.cid, enabledCategories).getSegments()
+                    result = BilibiliSponsorBlock(identity.bvid, identity.cid, allCategories).getSegments()
                     if (result.status != BilibiliSponsorBlock.FetchStatus.FAILED) break
                     if (attempt < FETCH_RETRY_COUNT - 1) Thread.sleep(FETCH_RETRY_DELAY_MS)
                 }
 
                 if (result.status == BilibiliSponsorBlock.FetchStatus.FAILED) {
                     failedSegmentRequests[requestKey] = System.currentTimeMillis()
-                    log("SkipVideoAd marker segment fetch failed for ${identity.key}", null)
+                    log("SkipVideoAd marker segment fetch failed", null)
                 } else {
                     failedSegmentRequests.remove(requestKey)
-                    loadedSegmentRequests.add(requestKey)
+                    loadedSegmentRequests[requestKey] = System.currentTimeMillis()
                     updateSegments(identity.key, result.segments)
                     if (result.segments.isNotEmpty()) {
-                        log("SkipVideoAd marker loaded ${result.segments.size} segment(s) for ${identity.key}", null)
+                        log("SkipVideoAd marker loaded ${result.segments.size} segment(s)", null)
                     }
                 }
             } catch (throwable: Throwable) {
                 failedSegmentRequests[requestKey] = System.currentTimeMillis()
-                log("SkipVideoAd marker segment fetch crashed for ${identity.key}", throwable)
+                log("SkipVideoAd marker segment fetch crashed", throwable)
             } finally {
                 loadingSegmentRequests.remove(requestKey)
             }
@@ -162,18 +164,14 @@ object SkipVideoAdState {
         durationMs: Long?,
         segments: List<BilibiliSponsorBlock.Segment>?,
     ): TimelineMarkerState {
-        val current = markerStates[key]
-        val next = TimelineMarkerState(
-            key = key,
-            durationMs = durationMs?.takeIf { it > 0L } ?: current?.durationMs ?: 0L,
-            segments = segments ?: current?.segments ?: emptyList(),
-        )
-        markerStates[key] = next
-        return next
+        return markerStates.compute(key) { _, current ->
+            TimelineMarkerState(
+                key = key,
+                durationMs = durationMs?.takeIf { it > 0L } ?: current?.durationMs ?: 0L,
+                segments = segments ?: current?.segments ?: emptyList(),
+            )
+        }!!
     }
-
-    private fun buildRequestKey(identity: VideoIdentity, enabledCategories: Set<String>): String =
-        identity.key + "|" + enabledCategories.sorted().joinToString(",")
 
     private fun Any?.asLong(): Long? = when (this) {
         is Number -> toLong()
@@ -185,7 +183,7 @@ object SkipVideoAdState {
         val bvid: String,
         val cid: String,
     ) {
-        val key: String = "cid:$cid"
+        val key: String = "$bvid:$cid"
     }
 
     data class TimelineMarkerState(
@@ -197,6 +195,8 @@ object SkipVideoAdState {
     private const val FETCH_RETRY_COUNT = 3
     private const val FETCH_RETRY_DELAY_MS = 1000L
     private const val FAILED_RETRY_DELAY_MS = 60_000L
+    private const val SEGMENT_REFRESH_MS = 5 * 60_000L
     private const val ACTIVE_DURATION_TOLERANCE_MS = 1000L
     private const val BV_TABLE = "FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf"
+    private val allCategories = ModuleSettings.skipVideoAdCategories.mapTo(mutableSetOf()) { it.key }
 }

@@ -163,7 +163,7 @@ class SkipVideoAdProgressHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val identity = resolveIdentityFromPlayerSeekView(progressBar)
         val key = identity?.let(SkipVideoAdState::activateVideo)
             ?: SkipVideoAdState.keyForController(controller)
-            ?: return stateForViewOrActive(progressBar)
+            ?: return SkipVideoAdState.stateForView(progressBar)
 
         SkipVideoAdState.bindView(progressBar, key)
         SkipVideoAdState.bindController(controller, key)

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -41,8 +42,10 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private val pendingAutoLikeVideos = ConcurrentHashMap.newKeySet<String>()
 
     private var waitTime = CHECK_INTERVAL_MS
+    private var lastObservedPosition: Long? = null
     private var playerCoreServiceRef: WeakReference<Any>? = null
     private var cardPlayerContextRef: WeakReference<Any>? = null
+    private var internationalPlayer: SkipVideoAdInternational3204? = null
     private val reflectionFailureLogs = ConcurrentHashMap.newKeySet<String>()
     private val discoveredControllerClasses = ConcurrentHashMap.newKeySet<String>()
     private val playerCoreService: Any?
@@ -56,10 +59,14 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (!config.enabled) return
         SkipVideoAdAutoLike.install(env)
         ensureActivityTracking()
-        observeBoundControllers()
-        val count = installHookGroup("playView") { hookPlayViewUnite() } +
-            installHookGroup("playerCore") { hookPlayerCoreService() } +
-            installHookGroup("cardPlayer") { hookCardPlayerContext() }
+        val count = if (isInternational3204()) {
+            installHookGroup("international player") { hookInternationalPlayer() }
+        } else {
+            observeBoundControllers()
+            installHookGroup("playView") { hookPlayViewUnite() } +
+                installHookGroup("playerCore") { hookPlayerCoreService() } +
+                installHookGroup("cardPlayer") { hookCardPlayerContext() }
+        }
         log("startHook: SkipVideoAd, methods=$count")
         if (count == 0 && env.processName == env.packageName) {
             toast("跳过视频广告未找到播放器接口")
@@ -71,6 +78,59 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
             log("SkipVideoAd $label hook group failed", it)
             0
         }
+
+    @Suppress("DEPRECATION")
+    private fun isInternational3204(): Boolean {
+        if (env.packageName != INTERNATIONAL_PACKAGE || env.processName != INTERNATIONAL_PACKAGE) return false
+        val info = runCatching { env.hostContext.packageManager.getPackageInfo(INTERNATIONAL_PACKAGE, 0) }.getOrNull()
+            ?: return false
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+        return info.versionName == "3.20.4" && code == 8_230_800L
+    }
+
+    private fun hookInternationalPlayer(): Int {
+        val player = SkipVideoAdInternational3204.resolve(classLoader)
+        if (player == null) {
+            log("SkipVideoAd 3.20.4 player signatures unavailable")
+            return 0
+        }
+        internationalPlayer = player
+        env.hookAfter(player.progressMethod) { param ->
+            runCatching {
+                val view = param.thisObject as? View ?: return@runCatching
+                if (!view.isAttachedToWindow) return@runCatching
+                val config = ModuleSettings.refreshSkipVideoAdCache(prefs)
+                if (!config.enabled) return@runCatching
+                val position = (param.args.getOrNull(0) as? Int)?.toLong() ?: return@runCatching
+                val nextDuration = (param.args.getOrNull(1) as? Int)?.toLong() ?: return@runCatching
+                if (position < 0 || nextDuration <= 0 || position > nextDuration) return@runCatching
+                val snapshot = player.snapshot(view) ?: return@runCatching
+                val identity = snapshot.identity
+                updateVideoIdentity(identity.bvid, identity.cid)
+                val key = identity.key
+                SkipVideoAdState.bindView(view, key)
+                SkipVideoAdState.bindController(snapshot.controller, key)
+                duration = nextDuration
+                SkipVideoAdState.updateDuration(key, nextDuration)
+                fetchSegmentsIfNeeded()
+                checkPosition(position, key, snapshot.controller, view)
+            }.onFailure { log("SkipVideoAd 3.20.4 progress callback failed", it) }
+        }
+        log("SkipVideoAd 3.20.4 player progress hook installed")
+        return 1
+    }
+
+    private fun checkPosition(position: Long, key: String, controller: Any, view: View? = null) {
+        val now = System.currentTimeMillis()
+        if (now - lastSeekTime <= waitTime) return
+        lastSeekTime = now
+        if (replayedFromStart(lastObservedPosition, position)) {
+            autoSkippedSegments.clear()
+            manualNotifiedSegments.clear()
+        }
+        lastObservedPosition = position
+        waitTime = if (seekTo(position, key, controller, view)) SKIP_COOLDOWN_MS else CHECK_INTERVAL_MS
+    }
 
     private fun observeBoundControllers() {
         SkipVideoAdState.observeControllers { controller ->
@@ -224,6 +284,8 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         cardPlayerContext?.let { SkipVideoAdState.bindController(it, identity.key) }
         autoSkippedSegments.clear()
         manualNotifiedSegments.clear()
+        lastSeekTime = 0L
+        lastObservedPosition = null
         waitTime = CHECK_INTERVAL_MS
         fetchSegmentsIfNeeded()
     }
@@ -277,15 +339,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                             resetPlaybackState(fetchImmediately = false)
                             return@runCatching
                         }
-                        val now = System.currentTimeMillis()
-                        if (now - lastSeekTime > waitTime) {
-                            lastSeekTime = now
-                            waitTime = if (seekTo(position, key, controller)) {
-                                SKIP_COOLDOWN_MS
-                            } else {
-                                CHECK_INTERVAL_MS
-                            }
-                        }
+                        checkPosition(position, key, controller)
                     }.onFailure {
                         log("SkipVideoAd currentPosition callback failed at ${method.declaringClass.name}.${method.name}", it)
                     }
@@ -362,6 +416,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         duration = -1L
         autoSkippedSegments.clear()
         manualNotifiedSegments.clear()
+        lastObservedPosition = null
         waitTime = CHECK_INTERVAL_MS
     }
 
@@ -376,6 +431,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         duration = -1L
         autoSkippedSegments.clear()
         manualNotifiedSegments.clear()
+        lastObservedPosition = null
         playerCoreServiceRef = null
         cardPlayerContextRef = null
         if (fetchImmediately) {
@@ -413,18 +469,19 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private fun videoKey(): String =
         SkipVideoAdState.resolveVideoIdentity(bvid, cid)?.key ?: ""
 
-    private fun seekTo(position: Long, key: String, controller: Any): Boolean {
+    private fun seekTo(position: Long, key: String, controller: Any, view: View?): Boolean {
         val config = ModuleSettings.getSkipVideoAdCache(prefs)
-        if (!config.enabled) return false
+        if (!config.enabled || key != videoKey()) return false
         val state = timelineStateFor(key)
         val videoDuration = state?.durationMs?.takeIf { it > 0L } ?: duration
-        if (videoDuration > 0 && position > videoDuration) return false
+        if (videoDuration <= 0 || position < 0 || position > videoDuration) return false
 
         state?.segments.orEmpty().forEach { segment ->
             val mode = config.modes[segment.category] ?: SkipVideoAdMode.IGNORE
             if (mode == SkipVideoAdMode.IGNORE) return@forEach
             val start = (segment.segment[0] * 1000).toLong()
             val end = (segment.segment[1] * 1000).toLong()
+            if (start < 0 || start >= videoDuration || end > videoDuration + DURATION_TOLERANCE_MS) return@forEach
             val segmentKey = playbackSegmentKey(state?.key ?: key, segment)
             if (position < start - AUTO_SKIP_REARM_THRESHOLD_MS) {
                 autoSkippedSegments.remove("$segmentKey:auto")
@@ -433,27 +490,24 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
             }
             if (position >= start - PRE_SKIP_THRESHOLD_MS && position < end) {
                 val seekTarget = skipTargetAfter(end, videoDuration)
-                return when (mode) {
+                when (mode) {
                     SkipVideoAdMode.AUTO_SKIP -> {
                         val autoKey = "$segmentKey:auto"
-                        if (!autoSkippedSegments.add(autoKey)) return false
-                        seekPlayerTo(seekTarget, segment, controller).also { skipped ->
-                            if (skipped) {
-                                requestAutoLikeAfterSkip(state?.key ?: key)
-                            } else {
-                                autoSkippedSegments.remove(autoKey)
-                            }
+                        if (!autoSkippedSegments.add(autoKey)) return@forEach
+                        if (seekPlayerTo(seekTarget, segment, controller)) {
+                            requestAutoLikeAfterSkip(key)
+                            return true
                         }
+                        autoSkippedSegments.remove(autoKey)
                     }
                     SkipVideoAdMode.MANUAL_SKIP -> {
                         val manualKey = "$segmentKey:manual"
                         if (manualNotifiedSegments.add(manualKey)) {
-                            showManualSkipPrompt(seekTarget, segment, controller)
+                            showManualSkipPrompt(seekTarget, segment, controller, key, view)
                         }
-                        false
                     }
                     SkipVideoAdMode.SHOW_IN_BAR,
-                    SkipVideoAdMode.IGNORE -> false
+                    SkipVideoAdMode.IGNORE -> Unit
                 }
             }
         }
@@ -468,14 +522,8 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         return if (videoDuration > 0) target.coerceAtMost(videoDuration) else target
     }
 
-    private fun timelineStateFor(key: String): SkipVideoAdState.TimelineMarkerState? {
-        SkipVideoAdState.stateForKey(key)?.let { return it }
-        val fallbackKey = videoKey()
-        if (fallbackKey != key) {
-            SkipVideoAdState.stateForKey(fallbackKey)?.let { return it }
-        }
-        return SkipVideoAdState.activeStateForDuration(duration)
-    }
+    private fun timelineStateFor(key: String): SkipVideoAdState.TimelineMarkerState? =
+        SkipVideoAdState.stateForKey(key)
 
     private fun seekPlayerTo(
         position: Long,
@@ -490,7 +538,8 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (controllers.isEmpty()) return false
 
         controllers.forEach { controller ->
-            if (invokeSeek(controller, position)) {
+            val skipped = internationalPlayer?.seek(controller, position) ?: invokeSeek(controller, position)
+            if (skipped) {
                 log("SkipVideoAd skipped ${segment.category} to $position via ${controller.javaClass.name}")
                 toast(skipToastMessage(segment))
                 return true
@@ -554,6 +603,8 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         position: Long,
         segment: BilibiliSponsorBlock.Segment,
         controller: Any?,
+        key: String,
+        view: View?,
     ) {
         val activity = topActivity?.get()
         if (activity == null || activity.isFinishing || activity.isDestroyed) {
@@ -562,7 +613,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         }
 
         activity.runOnUiThread {
-            if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+            if (activity.isFinishing || activity.isDestroyed || key != videoKey()) return@runOnUiThread
 
             val root = activity.findViewById<ViewGroup>(android.R.id.content)
                 ?: activity.window?.decorView as? ViewGroup
@@ -582,7 +633,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                 }
                 setOnClickListener {
                     removeFromParent(this)
-                    skipFromManualPrompt(position, segment, controller)
+                    skipFromManualPrompt(position, segment, controller, key, view)
                 }
             }
 
@@ -611,10 +662,11 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
             val actionView = TextView(activity).apply {
                 text = "跳过"
+                contentDescription = "跳过${categoryLabel(segment)}片段"
                 textSize = 13f
                 gravity = Gravity.CENTER
                 minWidth = dp(54)
-                minHeight = dp(32)
+                minHeight = dp(48)
                 setTextColor(Color.WHITE)
                 background = GradientDrawable().apply {
                     cornerRadius = dp(16).toFloat()
@@ -622,7 +674,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                 }
                 setOnClickListener {
                     removeFromParent(prompt)
-                    skipFromManualPrompt(position, segment, controller)
+                    skipFromManualPrompt(position, segment, controller, key, view)
                 }
             }
 
@@ -634,12 +686,26 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
             )
             prompt.addView(actionView)
 
+            val videoAreaId = activity.resources.getIdentifier("video_area", "id", env.packageName)
+            val videoArea = videoAreaId.takeIf { it != 0 }?.let { root.findViewById<View>(it) }
+                ?.takeIf { it.isAttachedToWindow && it.height > 0 }
+            val anchor = videoArea ?: view?.takeIf { it.isAttachedToWindow && it.height > 0 }
             val params = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+                (if (anchor != null) Gravity.TOP else Gravity.BOTTOM) or Gravity.CENTER_HORIZONTAL,
             ).apply {
-                bottomMargin = dp(manualPromptBottomMarginDp(controller))
+                if (anchor != null) {
+                    val playerLocation = IntArray(2)
+                    val rootLocation = IntArray(2)
+                    anchor.getLocationInWindow(playerLocation)
+                    root.getLocationInWindow(rootLocation)
+                    val anchorBottom = if (anchor === videoArea) anchor.height else 0
+                    topMargin = (playerLocation[1] + anchorBottom - rootLocation[1] - dp(112))
+                        .coerceIn(0, maxOf(0, root.height - dp(64)))
+                } else {
+                    bottomMargin = dp(manualPromptBottomMarginDp(controller))
+                }
                 marginStart = dp(16)
                 marginEnd = dp(16)
             }
@@ -654,9 +720,20 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         position: Long,
         segment: BilibiliSponsorBlock.Segment,
         controller: Any?,
+        key: String,
+        view: View?,
     ) {
+        if (!ModuleSettings.refreshSkipVideoAdCache(prefs).enabled || key != videoKey() || controller == null) return
+        val player = internationalPlayer
+        if (player != null) {
+            val snapshot = view?.let(player::snapshot) ?: return
+            if (snapshot.identity.key != key || snapshot.controller !== controller) return
+            val current = player.currentPosition(controller) ?: return
+            val start = (segment.segment[0] * 1000).toLong()
+            val end = (segment.segment[1] * 1000).toLong()
+            if (current < start - PRE_SKIP_THRESHOLD_MS || current >= end) return
+        }
         if (seekPlayerTo(position, segment, controller)) {
-            val key = SkipVideoAdState.keyForController(controller) ?: videoKey()
             requestAutoLikeAfterSkip(key)
         }
     }
@@ -672,7 +749,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
     }
 
     private fun attemptAutoLike(videoLikeKey: String, attempt: Int) {
-        if (!ModuleSettings.getSkipVideoAdCache(prefs).autoLikeEnabled) {
+        if (!ModuleSettings.refreshSkipVideoAdCache(prefs).autoLikeEnabled || videoLikeKey != videoKey()) {
             pendingAutoLikeVideos.remove(videoLikeKey)
             return
         }
@@ -787,11 +864,13 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private fun formatSeconds(value: Float): String = String.format(Locale.US, "%.1fs", value)
 
     private companion object {
+        private const val INTERNATIONAL_PACKAGE = "com.bilibili.app.in"
         private const val PLAYER_CORE_SERVICE_INTERFACE = "tv.danmaku.biliplayerv2.service.IPlayerCoreService"
         private const val CARD_PLAYER_CONTEXT_INTERFACE = "tv.danmaku.video.bilicardplayer.ICardPlayerContext"
         private const val CHECK_INTERVAL_MS = 250L
         private const val PRE_SKIP_THRESHOLD_MS = 300L
         private const val POST_SKIP_PADDING_MS = 500L
+        private const val DURATION_TOLERANCE_MS = 1000L
         private const val AUTO_SKIP_REARM_THRESHOLD_MS = 1200L
         private const val SKIP_COOLDOWN_MS = 1000L
         private const val MANUAL_PROMPT_DURATION_MS = 7000L
@@ -830,3 +909,6 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         private var topActivity: WeakReference<Activity>? = null
     }
 }
+
+internal fun replayedFromStart(previousPosition: Long?, currentPosition: Long): Boolean =
+    previousPosition != null && currentPosition in 0..1000 && previousPosition - currentPosition > 1200
