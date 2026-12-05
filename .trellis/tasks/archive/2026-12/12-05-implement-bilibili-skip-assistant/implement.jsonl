@@ -7,6 +7,6 @@
 {"file": ".trellis/spec/guides/index.md", "reason": "Project conventions and validation requirements for the Android skip assistant"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Target-host evidence and task-specific design"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Target-host evidence and task-specific design"}
-{"file": ".trellis/tasks/12-05-implement-bilibili-skip-assistant/research/initial-investigation.md", "reason": "Target-host evidence and task-specific design"}
-{"file": ".trellis/tasks/12-05-implement-bilibili-skip-assistant/design.md", "reason": "Target-host evidence and task-specific design"}
+{"file": ".trellis/tasks/archive/2026-12/12-05-implement-bilibili-skip-assistant/research/initial-investigation.md", "reason": "Target-host evidence and task-specific design"}
+{"file": ".trellis/tasks/archive/2026-12/12-05-implement-bilibili-skip-assistant/design.md", "reason": "Target-host evidence and task-specific design"}
 {"file": ".trellis/spec/trellis-plus/video-skip-assistant.md", "reason": "Observed player, API, lifecycle and validation contract"}
