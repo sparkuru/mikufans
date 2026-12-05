@@ -8,7 +8,7 @@
 {"file": ".trellis/spec/guides/index.md", "reason": "Historical segment source and Android integration requirements"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Historical segment source and Android integration requirements"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Historical segment source and Android integration requirements"}
-{"file": ".trellis/tasks/12-05-integrate-skip-history-data/research/source-investigation.md", "reason": "Historical segment source and Android integration requirements"}
+{"file": ".trellis/tasks/archive/2026-12/12-05-integrate-skip-history-data/research/source-investigation.md", "reason": "Historical segment source and Android integration requirements"}
 {"file": ".trellis/tasks/archive/2026-12/12-05-implement-bilibili-skip-assistant/verification.md", "reason": "Historical segment source and Android integration requirements"}
-{"file": ".trellis/tasks/12-05-integrate-skip-history-data/design.md", "reason": "Proposed data and playback boundary"}
+{"file": ".trellis/tasks/archive/2026-12/12-05-integrate-skip-history-data/design.md", "reason": "Proposed data and playback boundary"}
 {"file": "third_party/index.md", "reason": "Source and dependency attribution rules"}

@@ -18,7 +18,7 @@
 
 - mode: guided
 - serial authorization: none
-- current task: `.trellis/tasks/12-05-integrate-skip-history-data/` (in progress)
+- current task: none
 - next pulse: on a project-relevant request
 
 ## Work and evidence
@@ -29,7 +29,7 @@
 | Original five BBZQ feature items | complete | `.trellis/tasks/archive/2026-12/11-27-impl-bbzq-new-features/verification.md` records integration review commit `d2dff32`, 54 JVM tests, 29 Android regression cases, Lint, debug builds, and Android 11 combination checks. The user accepted the documented limits, including no current-run exact comparison of the dynamic goods URL and reliance on the child records for update and telemetry hook hits. |
 | Follower-list information repair | proposed | Added after the original task tree; scope and priority have not been approved. |
 | Video skip assistant | complete | `.trellis/tasks/archive/2026-12/12-05-implement-bilibili-skip-assistant/verification.md` records work commit `59e7598`, 58 JVM tests, 34 Android regression cases, and Android 11 fixture checks for automatic/manual skips, markers, disabled behavior, and a part transition. The original skip API returned 404; a follow-up found historical video-level records in BSB Browser, which this implementation does not consume. |
-| Historical skip data integration | in progress | `.trellis/tasks/12-05-integrate-skip-history-data/` records the user-approved single-part, manual-only integration and Android 11 checks against surviving historical records; final review and task bookkeeping remain. |
+| Historical skip data integration | complete | `.trellis/tasks/archive/2026-12/12-05-integrate-skip-history-data/verification.md` records work commit `6ead5a1`, 62 JVM tests, 42 Android regression cases, Lint, and Android 11 checks with real historical records. The user approved single-part, manual-only use despite the unverified original CID and potentially stale snapshot. |
 | Reduce telemetry | complete | `.trellis/tasks/archive/2026-12/11-27-remove-telemetry/verification.md` records work commit `4687ab4`, narrowly scoped default-off Firebase event, APM, and Bugly hooks for International 3.20.4, 54 JVM tests, 29 Android cases, Lint, builds, and Android 11 on/off checks. The user accepted the recorded limits, including other telemetry paths, discarded APM samples, stale APM configuration, and unverified server-side account/progress behavior. |
 | Account emoticon panel | complete | `.trellis/tasks/archive/2026-12/11-27-support-purchased-emoji/` records work commit `0999eae`, 48 JVM tests, 29 Android regression cases, Android 11 on/off checks and Android 16 supplementary checks. The user reports successfully sending an already-owned emoticon and accepts the documented remaining limits, including the untested unowned-entitlement case. |
 | Dynamic external-link copy | complete | `.trellis/tasks/archive/2026-12/11-27-copy-dynamic-external-links/` records work commit `a8075c1`, 41 JVM tests, 25 Android regression cases, and Android 11 checks of actual third-party copies and Bilibili navigation. The user accepted the recorded coverage limits, including dynamic-list and forwarding entry points, unverified URI formats, and other Android versions. |
