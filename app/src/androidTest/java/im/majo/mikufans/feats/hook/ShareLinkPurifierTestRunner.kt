@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import im.majo.mikufans.feats.SponsorBlockRegressionCases
+import im.majo.mikufans.feats.HistoricalSponsorRegressionCases
 import java.io.IOException
 
 class ShareLinkPurifierTestRunner : Instrumentation() {
@@ -232,7 +233,7 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
             }
             check(!scope.isActive())
         },
-    ) + SponsorBlockRegressionCases.cases()
+    ) + SponsorBlockRegressionCases.cases() + HistoricalSponsorRegressionCases.cases()
 
     private fun assertAndroidUriAgreement(original: String, expected: DynamicLinkTarget) {
         val data = Intent.parseUri(original, 0).data?.toString()

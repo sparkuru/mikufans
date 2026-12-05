@@ -6,6 +6,7 @@ import android.widget.ProgressBar
 import im.majo.mikufans.ModuleSettings
 import im.majo.mikufans.SkipVideoAdMode
 import im.majo.mikufans.feats.BaseRoamingHook
+import im.majo.mikufans.feats.BilibiliSponsorBlock
 import im.majo.mikufans.feats.RoamingEnv
 import im.majo.mikufans.feats.allFields
 import im.majo.mikufans.feats.allMethods
@@ -132,7 +133,8 @@ class SkipVideoAdProgressHook(env: RoamingEnv) : BaseRoamingHook(env) {
             ?: progressBar.max.takeIf { it > 0 }?.toLong()
             ?: return
         val segments = state.segments.filter { segment ->
-            (config.modes[segment.category] ?: SkipVideoAdMode.IGNORE) != SkipVideoAdMode.IGNORE
+            (config.modes[segment.category] ?: SkipVideoAdMode.IGNORE) != SkipVideoAdMode.IGNORE &&
+                (segment.source != BilibiliSponsorBlock.SegmentSource.HISTORICAL_UNVERIFIED || isPlayerSeekView(progressBar))
         }
         if (segments.isEmpty()) return
 
@@ -236,7 +238,9 @@ class SkipVideoAdProgressHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private fun requestSegmentsIfMissing(identity: SkipVideoAdState.VideoIdentity) {
         val config = ModuleSettings.getSkipVideoAdCache(prefs)
         if (!config.enabled) return
-        SkipVideoAdState.requestSegmentsIfMissing(identity, config.enabledCategories) { message, throwable ->
+        SkipVideoAdState.requestSegmentsIfMissing(identity, config.enabledCategories, requestAllowed = {
+            ModuleSettings.refreshSkipVideoAdCache(prefs).enabled && SkipVideoAdState.isActiveVideo(identity.key)
+        }) { message, throwable ->
             log(message, throwable)
         }
     }

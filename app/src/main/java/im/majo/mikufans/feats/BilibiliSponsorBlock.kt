@@ -16,29 +16,41 @@ class BilibiliSponsorBlock internal constructor(
     private val enabledCategories: Set<String>,
     private val requestClient: OkHttpClient = httpClient,
     private val requestBaseUrls: List<String> = BASE_URLS,
+    private val allowHistorical: Boolean = false,
+    private val requestAllowed: () -> Boolean = { true },
+    private val historyLookup: (String, String) -> FetchResult = { video, part ->
+        HistoricalSponsorSegments(requestClient, requestAllowed = requestAllowed).fetch(video, part)
+    },
 ) {
     fun getSegments(): FetchResult {
         val trimmedBvid = bvid.trim()
-        if (trimmedBvid.isEmpty()) {
+        if (trimmedBvid.isEmpty() || !requestAllowed()) {
             return FetchResult(FetchStatus.FAILED, emptyList())
         }
 
         val cached = cache[trimmedBvid]
             ?.takeIf { !it.isExpired() }
             ?.result
-        if (cached != null) {
-            return cached.filterByCategories(enabledCategories).filterByCid(cid)
+        val result = cached ?: run {
+            val hashPrefix = trimmedBvid.sha256().take(HASH_PREFIX_LENGTH)
+            var fetched = FetchResult(FetchStatus.FAILED, emptyList())
+            for (baseUrl in requestBaseUrls) {
+                if (!requestAllowed()) return FetchResult(FetchStatus.FAILED, emptyList())
+                fetched = fetchSegments(buildRequest(baseUrl, hashPrefix), trimmedBvid)
+                if (fetched.status != FetchStatus.FAILED && fetched.status != FetchStatus.NOT_FOUND) break
+            }
+            if (fetched.status.shouldCache) cacheResult(trimmedBvid, fetched)
+            fetched
         }
 
-        val hashPrefix = trimmedBvid.sha256().take(HASH_PREFIX_LENGTH)
-        var result = FetchResult(FetchStatus.FAILED, emptyList())
-        for (baseUrl in requestBaseUrls) {
-            result = fetchSegments(buildRequest(baseUrl, hashPrefix), trimmedBvid)
-            if (result.status != FetchStatus.FAILED && result.status != FetchStatus.NOT_FOUND) break
+        if (allowHistorical && requestAllowed() &&
+            (result.status == FetchStatus.FAILED || result.status == FetchStatus.NOT_FOUND)
+        ) {
+            val history = historyLookup(trimmedBvid, cid)
+            if (history.status != FetchStatus.FAILED) return history.filterByCategories(enabledCategories)
+            return if (result.status == FetchStatus.FAILED) result else history
         }
-        if (result.status.shouldCache) {
-            cache[trimmedBvid] = CacheEntry(result)
-        }
+
         return result.filterByCategories(enabledCategories).filterByCid(cid)
     }
 
@@ -81,7 +93,7 @@ class BilibiliSponsorBlock internal constructor(
         return try {
             val payload = JSONArray(json)
             if (payload.length() == 0) {
-                return FetchResult(FetchStatus.EMPTY, emptyList(), statusCode)
+                return FetchResult(FetchStatus.NOT_FOUND, emptyList(), statusCode)
             }
 
             for (index in 0 until payload.length()) {
@@ -169,6 +181,16 @@ class BilibiliSponsorBlock internal constructor(
             .digest(toByteArray())
             .joinToString("") { "%02x".format(it) }
 
+    private fun cacheResult(video: String, result: FetchResult) {
+        synchronized(cache) {
+            cache.entries.removeAll { it.value.isExpired() }
+            if (!cache.containsKey(video) && cache.size >= MAX_CACHED_VIDEOS) {
+                cache.entries.minByOrNull { it.value.timestamp }?.let { cache.remove(it.key, it.value) }
+            }
+            cache[video] = CacheEntry(result)
+        }
+    }
+
     data class Segment(
         val segment: FloatArray,
         val cid: String,
@@ -178,7 +200,13 @@ class BilibiliSponsorBlock internal constructor(
         val videoDuration: Int,
         val locked: Int,
         val votes: Int,
+        val source: SegmentSource = SegmentSource.API_VERIFIED,
     )
+
+    enum class SegmentSource {
+        API_VERIFIED,
+        HISTORICAL_UNVERIFIED,
+    }
 
     data class FetchResult(
         val status: FetchStatus,
@@ -203,6 +231,7 @@ class BilibiliSponsorBlock internal constructor(
     private companion object {
         private const val ACTION_SKIP = "skip"
         private const val CACHE_TTL_MS = 5 * 60 * 1000L
+        private const val MAX_CACHED_VIDEOS = 64
         private const val HASH_PREFIX_LENGTH = 4
         private const val REQUEST_ORIGIN = "BBZQ"
         private const val USER_AGENT = "Mozilla/5.0 (Linux; Android; Xposed; NkBe) BBZQ/1.0"

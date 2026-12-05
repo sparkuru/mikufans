@@ -39,7 +39,7 @@
 
     <string name="skip_video_ad_entry_shown_summary">入口已显示，请到“关于”分组进入空降助手功能开关和分类设定页。</string>
     <string name="skip_video_ad_function_title">功能说明</string>
-    <string name="skip_video_ad_function_summary">基于 SponsorBlock 数据，根据勾选的分类自动跳过视频片段；功能默认关闭。</string>
+    <string name="skip_video_ad_function_summary">根据分类设置处理 SponsorBlock 片段；查询历史数据会向 BSB Browser 发送当前 BV，历史片段仅提供手动跳过。功能默认关闭。</string>
     <string name="skip_video_ad_enable_title">启用空降助手</string>
     <string name="skip_video_ad_enable_summary">开启后重启哔哩哔哩，将根据所选分类处理视频片段。</string>
     <string name="skip_video_ad_auto_like_title">跳过后自动点赞</string>

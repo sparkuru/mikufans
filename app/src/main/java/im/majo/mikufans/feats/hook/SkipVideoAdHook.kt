@@ -461,7 +461,14 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (currentBvid.isBlank() || currentCid.isBlank()) return
 
         val identity = SkipVideoAdState.resolveVideoIdentity(currentBvid, currentCid) ?: return
-        SkipVideoAdState.requestSegmentsIfMissing(identity, config.enabledCategories) { message, throwable ->
+        SkipVideoAdState.requestSegmentsIfMissing(
+            identity,
+            config.enabledCategories,
+            allowHistorical = internationalPlayer != null,
+            requestAllowed = {
+                ModuleSettings.refreshSkipVideoAdCache(prefs).enabled && videoKey() == identity.key
+            },
+        ) { message, throwable ->
             log(message, throwable)
         }
     }
@@ -477,7 +484,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (videoDuration <= 0 || position < 0 || position > videoDuration) return false
 
         state?.segments.orEmpty().forEach { segment ->
-            val mode = config.modes[segment.category] ?: SkipVideoAdMode.IGNORE
+            val mode = effectiveSkipMode(segment.source, config.modes[segment.category] ?: SkipVideoAdMode.IGNORE)
             if (mode == SkipVideoAdMode.IGNORE) return@forEach
             val start = (segment.segment[0] * 1000).toLong()
             val end = (segment.segment[1] * 1000).toLong()
@@ -532,8 +539,10 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
     ): Boolean {
         val controllers = buildList {
             preferredController?.let(::add)
-            cardPlayerContext?.let(::add)
-            playerCoreService?.let(::add)
+            if (internationalPlayer == null) {
+                cardPlayerContext?.let(::add)
+                playerCoreService?.let(::add)
+            }
         }.distinctBy { System.identityHashCode(it) }
         if (controllers.isEmpty()) return false
 
@@ -613,7 +622,9 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         }
 
         activity.runOnUiThread {
-            if (activity.isFinishing || activity.isDestroyed || key != videoKey()) return@runOnUiThread
+            if (activity.isFinishing || activity.isDestroyed ||
+                !manualPromptIsCurrent(segment, controller, key, view)
+            ) return@runOnUiThread
 
             val root = activity.findViewById<ViewGroup>(android.R.id.content)
                 ?: activity.window?.decorView as? ViewGroup
@@ -645,7 +656,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                         text = manualPromptTitle(segment)
                         textSize = 13f
                         maxWidth = dp(190)
-                        maxLines = 1
+                        maxLines = 2
                         setTextColor(Color.WHITE)
                     },
                 )
@@ -654,7 +665,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                         text = manualPromptTimeRange(segment)
                         textSize = 11f
                         maxWidth = dp(190)
-                        maxLines = 1
+                        maxLines = 2
                         setTextColor(MANUAL_PROMPT_SECONDARY_TEXT)
                     },
                 )
@@ -662,7 +673,11 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
             val actionView = TextView(activity).apply {
                 text = "跳过"
-                contentDescription = "跳过${categoryLabel(segment)}片段"
+                contentDescription = if (segment.source == BilibiliSponsorBlock.SegmentSource.HISTORICAL_UNVERIFIED) {
+                    "跳过历史${categoryLabel(segment)}片段，原分 P 身份未核验"
+                } else {
+                    "跳过${categoryLabel(segment)}片段"
+                }
                 textSize = 13f
                 gravity = Gravity.CENTER
                 minWidth = dp(54)
@@ -723,19 +738,37 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         key: String,
         view: View?,
     ) {
-        if (!ModuleSettings.refreshSkipVideoAdCache(prefs).enabled || key != videoKey() || controller == null) return
-        val player = internationalPlayer
-        if (player != null) {
-            val snapshot = view?.let(player::snapshot) ?: return
-            if (snapshot.identity.key != key || snapshot.controller !== controller) return
-            val current = player.currentPosition(controller) ?: return
-            val start = (segment.segment[0] * 1000).toLong()
-            val end = (segment.segment[1] * 1000).toLong()
-            if (current < start - PRE_SKIP_THRESHOLD_MS || current >= end) return
-        }
+        if (!manualPromptIsCurrent(segment, controller, key, view)) return
         if (seekPlayerTo(position, segment, controller)) {
             requestAutoLikeAfterSkip(key)
         }
+    }
+
+    private fun manualPromptIsCurrent(
+        segment: BilibiliSponsorBlock.Segment,
+        controller: Any?,
+        key: String,
+        view: View?,
+    ): Boolean {
+        val config = ModuleSettings.refreshSkipVideoAdCache(prefs)
+        if (!config.enabled || key != videoKey() || controller == null) return false
+        val mode = config.modes[segment.category] ?: SkipVideoAdMode.IGNORE
+        if (effectiveSkipMode(segment.source, mode) != SkipVideoAdMode.MANUAL_SKIP) return false
+        val current = timelineStateFor(key)?.segments?.any {
+            it.source == segment.source && it.uuid == segment.uuid && it.category == segment.category &&
+                it.segment.contentEquals(segment.segment)
+        } ?: false
+        if (!current) return false
+        val player = internationalPlayer
+        if (player != null) {
+            val snapshot = view?.let(player::snapshot) ?: return false
+            if (snapshot.identity.key != key || snapshot.controller !== controller) return false
+            val currentPosition = player.currentPosition(controller) ?: return false
+            val start = (segment.segment[0] * 1000).toLong()
+            val end = (segment.segment[1] * 1000).toLong()
+            if (currentPosition < start - PRE_SKIP_THRESHOLD_MS || currentPosition >= end) return false
+        }
+        return true
     }
 
     private fun requestAutoLikeAfterSkip(key: String) {
@@ -835,13 +868,23 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         "已跳过${categoryLabel(segment)}"
 
     private fun manualSkipToastMessage(segment: BilibiliSponsorBlock.Segment): String =
-        "检测到${categoryLabel(segment)}片段"
+        if (segment.source == BilibiliSponsorBlock.SegmentSource.HISTORICAL_UNVERIFIED) {
+            "历史${categoryLabel(segment)}片段：原分 P 身份未核验"
+        } else {
+            "检测到${categoryLabel(segment)}片段"
+        }
 
     private fun manualPromptTitle(segment: BilibiliSponsorBlock.Segment): String =
-        "检测到${categoryLabel(segment)}片段"
+        if (segment.source == BilibiliSponsorBlock.SegmentSource.HISTORICAL_UNVERIFIED) {
+            "历史片段 · ${categoryLabel(segment)}"
+        } else {
+            "检测到${categoryLabel(segment)}片段"
+        }
 
     private fun manualPromptTimeRange(segment: BilibiliSponsorBlock.Segment): String =
-        "${formatSeconds(segment.segment[0])} - ${formatSeconds(segment.segment[1])}"
+        (if (segment.source == BilibiliSponsorBlock.SegmentSource.HISTORICAL_UNVERIFIED) {
+            "原分 P 身份未核验\n"
+        } else "") + "${formatSeconds(segment.segment[0])} - ${formatSeconds(segment.segment[1])}"
 
     private fun categoryLabel(segment: BilibiliSponsorBlock.Segment): String =
         ModuleSettings.skipVideoAdCategories
@@ -851,8 +894,10 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
     private fun segmentStateKey(segment: BilibiliSponsorBlock.Segment): String {
         val uuid = segment.uuid.trim()
-        if (uuid.isNotEmpty()) return uuid
+        if (uuid.isNotEmpty()) return "${segment.source}:$uuid"
         return buildString {
+            append(segment.source)
+            append(':')
             append(segment.category)
             append(':')
             append(segment.segment[0])
