@@ -314,3 +314,38 @@ Completed parent integration acceptance and archived the five-feature task after
 ### Next Steps
 
 - 若兼容服务恢复，补测真实社区数据。
+
+
+## Session 10: Integrate historical skip data
+<!-- trellis-session: v=2 fp=1498cadb836ddda2 -->
+
+**Date**: 2026-12-05
+**Task**: Integrate historical skip data
+**Branch**: `magical-mirai`
+
+### Summary
+
+Add single-part, manual-only historical skip suggestions with source provenance and live Android 11 verification.
+
+### Main Changes
+
+- Prioritize the original API and verify BV, current CID, and single-part metadata before reading BSB Browser history.
+- Bound and validate historical data, preserve category settings, and protect stale playback actions.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6ead5a187c53e8cf16dd0dfdfbca9460cd72ee5d` | feat: integrate historical skip suggestions |
+
+### Testing
+
+- [OK] 62 JVM tests, 42 Android regression cases, debug builds, and lint passed; Android 11 real-data, multipart, disabled, and stale-prompt checks were recorded.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- No additional work requested; historical original CID and future website availability remain unverified.

@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 9
+- **Total Sessions**: 10
 - **Last Active**: 2026-12-05
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~316 | Active |
+| `journal-1.md` | ~351 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 10 | 2026-12-05 | Integrate historical skip data | `6ead5a187c53e8cf16dd0dfdfbca9460cd72ee5d` | `magical-mirai` |
 | 9 | 2026-12-05 | 实现 Bilibili 空降助手 | `59e7598e8dfaee017d9284fd96210aeda6366821` | `magical-mirai` |
 | 8 | 2026-12-05 | Five-feature integration acceptance | `d2dff32` | `magical-mirai` |
 | 7 | 2026-12-04 | Reduce selected telemetry | `4687ab4` | `magical-mirai` |
