@@ -249,3 +249,38 @@ Implemented and archived default-off telemetry reduction for International 3.20.
 ### Next Steps
 
 - The parent BBZQ feature task retains separate integration acceptance.
+
+
+## Session 8: Five-feature integration acceptance
+<!-- trellis-session: v=2 fp=0c1ceba58a2a5372 -->
+
+**Date**: 2026-12-05
+**Task**: Five-feature integration acceptance
+**Branch**: `magical-mirai`
+
+### Summary
+
+Completed parent integration acceptance and archived the five-feature task after the user accepted documented coverage limits.
+
+### Main Changes
+
+- Recorded combined device evidence, preserved child task limits, and restored the original module and settings.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d2dff32` | chore: record five-feature integration review |
+
+### Testing
+
+- [OK] 54 JVM tests, 29 Android regression cases, lintDebug with 0 errors and 13 warnings, and debug APK builds passed.
+- [OK] Android 11 combination checks covered public video playback, purified sharing, dynamic copy feedback, in-app navigation, and the purchased emoticon panel.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Later README proposals remain unplanned; choose and scope any subsequent work separately.

@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 7
-- **Last Active**: 2026-12-04
+- **Total Sessions**: 8
+- **Last Active**: 2026-12-05
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~251 | Active |
+| `journal-1.md` | ~286 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 8 | 2026-12-05 | Five-feature integration acceptance | `d2dff32` | `magical-mirai` |
 | 7 | 2026-12-04 | Reduce selected telemetry | `4687ab4` | `magical-mirai` |
 | 6 | 2026-12-02 | Support purchased emoticon panels | `0999eae` | `magical-mirai` |
 | 5 | 2026-12-02 | 复制动态中的第三方完整链接 | `a8075c1` | `magical-mirai` |
