@@ -8,3 +8,7 @@
 {"file": ".trellis/spec/guides/index.md", "reason": "Shared coding thinking guides"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Inspect existing paths and avoid duplication"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Consider host hooks and settings interactions"}
+{"file": ".trellis/spec/trellis-plus/telemetry-conventions.md", "reason": "Telemetry settings and verification boundaries"}
+{"file": ".trellis/tasks/11-27-impl-bbzq-new-features/design.md", "reason": "Parent integration approach and scope"}
+{"file": ".trellis/tasks/11-27-impl-bbzq-new-features/implement.md", "reason": "Parent integration checklist and pending review"}
+{"file": ".trellis/tasks/11-27-impl-bbzq-new-features/verification.md", "reason": "Actual checks and unverified integration limits"}

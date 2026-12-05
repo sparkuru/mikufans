@@ -18,7 +18,7 @@
 
 - mode: guided
 - serial authorization: none
-- current task: none
+- current task: `.trellis/tasks/11-27-impl-bbzq-new-features/` — integration acceptance, approved for completion and archive
 - next pulse: on a project-relevant request
 
 ## Work and evidence
