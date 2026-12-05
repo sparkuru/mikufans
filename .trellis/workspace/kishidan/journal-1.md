@@ -284,3 +284,33 @@ Completed parent integration acceptance and archived the five-feature task after
 ### Next Steps
 
 - Later README proposals remain unplanned; choose and scope any subsequent work separately.
+
+
+## Session 9: 实现 Bilibili 空降助手
+<!-- trellis-session: v=2 fp=abd1d8e85dc2c4a1 -->
+
+**Date**: 2026-12-05
+**Task**: 实现 Bilibili 空降助手
+**Branch**: `magical-mirai`
+
+### Summary
+
+完成国际版 3.20.4 播放器适配和原社区接口兼容；上游停服期间以受控数据验证。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `59e7598e8dfaee017d9284fd96210aeda6366821` | feat: implement Bilibili skip assistant for 3.20.4 |
+
+### Testing
+
+- [OK] 58 JVM tests; 34 Android regression cases; lint 0 errors; Android 11 automatic/manual/markers/disabled/multipart fixture checks.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 若兼容服务恢复，补测真实社区数据。
