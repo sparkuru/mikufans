@@ -2,6 +2,8 @@ package im.majo.mikufans.feats.hook
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.content.ClipData
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -233,7 +235,53 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
             }
             check(!scope.isActive())
         },
-    ) + SponsorBlockRegressionCases.cases() + HistoricalSponsorRegressionCases.cases()
+        "relation route copies the original intent and preserves its contents" to {
+            val uri = Uri.parse("https://space.bilibili.com/h5/follow?mid=fixture&type=fans#section")
+            val original = Intent().apply {
+                setDataAndType(uri, "text/html")
+                component = ComponentName(RELATION_HOST_PACKAGE, RELATION_WEB_ACTIVITY)
+                addCategory("fixture.category")
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra("fixture", "kept")
+                clipData = ClipData.newPlainText("fixture", "kept")
+            }
+            var checks = 0
+            val redirected = routeRelationIntent(original) { checks++; true }
+            check(redirected !== original)
+            assertEquals(1, checks)
+            assertEquals(ComponentName(RELATION_HOST_PACKAGE, RELATION_MAIN_WEB_ACTIVITY), redirected.component)
+            assertEquals(ComponentName(RELATION_HOST_PACKAGE, RELATION_WEB_ACTIVITY), original.component)
+            assertEquals(original.action, redirected.action)
+            assertEquals(original.data, redirected.data)
+            assertEquals(original.type, redirected.type)
+            assertEquals(original.flags, redirected.flags)
+            assertEquals(original.categories, redirected.categories)
+            assertEquals("kept", redirected.getStringExtra("fixture"))
+            assertEquals(original.clipData?.getItemAt(0)?.text, redirected.clipData?.getItemAt(0)?.text)
+        },
+        "relation route preserves the original intent when the target is unavailable or unrelated" to {
+            val original = Intent().apply {
+                data = Uri.parse("https://space.bilibili.com/h5/follow?type=follow")
+                component = ComponentName(RELATION_HOST_PACKAGE, RELATION_WEB_ACTIVITY)
+                putExtra("fixture", "kept")
+            }
+            check(routeRelationIntent(original) { false } === original)
+            assertEquals(ComponentName(RELATION_HOST_PACKAGE, RELATION_WEB_ACTIVITY), original.component)
+            assertEquals("kept", original.getStringExtra("fixture"))
+
+            val other = Intent(original).apply { data = Uri.parse("https://space.bilibili.com/other") }
+            var checked = false
+            check(routeRelationIntent(other) { checked = true; true } === other)
+            check(!checked)
+            val otherPackage = Intent(original).apply { setPackage("com.example") }
+            check(routeRelationIntent(otherPackage) { error("unrelated package") } === otherPackage)
+            val selector = Intent(original).apply { selector = Intent("fixture.selector") }
+            check(routeRelationIntent(selector) { error("selector") } === selector)
+            check(runCatching { routeRelationIntent(original) { error("fixture") } }.isFailure)
+            assertEquals(ComponentName(RELATION_HOST_PACKAGE, RELATION_WEB_ACTIVITY), original.component)
+        },
+    ) + RelationWebLayoutRegressionCases.cases(this) +
+        SponsorBlockRegressionCases.cases() + HistoricalSponsorRegressionCases.cases()
 
     private fun assertAndroidUriAgreement(original: String, expected: DynamicLinkTarget) {
         val data = Intent.parseUri(original, 0).data?.toString()

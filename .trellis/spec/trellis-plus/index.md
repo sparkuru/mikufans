@@ -12,6 +12,7 @@ The main session reads this index and `.trellis/mainline.md` at task start, afte
 | --- | --- |
 | [development-principles.md](development-principles.md) | Every project task. |
 | [android-conventions.md](android-conventions.md) | Android application, hook, settings, compatibility, or related verification work. |
+| [relation-web-conventions.md](relation-web-conventions.md) | Relationship-page routing, WebView layout, or related verification. |
 | [video-skip-assistant.md](video-skip-assistant.md) | Video skip assistant, player adapter, segment API, settings, markers, or related verification. |
 | [telemetry-conventions.md](telemetry-conventions.md) | Selected telemetry hooks, their settings, or verification. |
 | [development.md](development.md) | Toolchain setup, Android builds, configuration, or device validation. |
