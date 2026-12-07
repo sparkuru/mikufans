@@ -9,6 +9,7 @@
 #   ./hako gradle --no-daemon assembleRelease  # Requires release signing keys.
 #
 # Android SDK and Gradle caches live in the ignored .devhome directory.
+# HAKO_FORWARD_RELEASE_SIGNING=true forwards configured RELEASE_* variables.
 # Android build tools use Linux amd64 binaries; HAKO_PLATFORM can be overridden.
 # There is no development server or published port. Add service-specific host
 # and container port settings here if this project gains a development service.
@@ -53,7 +54,9 @@ main() {
     local image=${HAKO_IMAGE:-$DEFAULT_IMAGE}
     local platform=${HAKO_PLATFORM:-linux/amd64}
     local devhome=${REPO_ROOT}/.devhome
+    local name
     local -a tty_flags=()
+    local -a signing_env=()
     local -a docker_cmd=()
 
     if [[ $# -eq 0 || ${1:-} == --help || ${1:-} == -h ]]; then
@@ -79,6 +82,14 @@ main() {
         fi
     fi
 
+    if [[ ${HAKO_FORWARD_RELEASE_SIGNING:-} == true ]]; then
+        for name in RELEASE_STORE_FILE RELEASE_STORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [[ -v $name ]]; then
+                signing_env+=(--env "$name")
+            fi
+        done
+    fi
+
     docker_cmd=(
         docker run --rm
         "${tty_flags[@]}"
@@ -88,6 +99,7 @@ main() {
         --env GRADLE_USER_HOME=/app/.devhome/gradle
         --env ANDROID_HOME=/app/.devhome/android-sdk
         --env ANDROID_SDK_ROOT=/app/.devhome/android-sdk
+        "${signing_env[@]}"
         --volume "${REPO_ROOT}:/app"
         --workdir /app
         --label "hako.repo=${REPO_ROOT}"
