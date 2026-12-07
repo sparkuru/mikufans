@@ -1,0 +1,14 @@
+{"file": ".trellis/mainline.md", "reason": "Project direction and current task"}
+{"file": ".trellis/spec/trellis-plus/index.md", "reason": "Project-shared policy index"}
+{"file": ".trellis/spec/trellis-plus/development-principles.md", "reason": "Scope preservation and validation principles"}
+{"file": ".trellis/spec/trellis-plus/android-conventions.md", "reason": "Android host hooks and settings compatibility"}
+{"file": ".trellis/spec/trellis-plus/development.md", "reason": "Build and device verification"}
+{"file": ".trellis/spec/trellis-plus/ui-validation.md", "reason": "Native interaction and validation"}
+{"file": ".trellis/spec/trellis-plus/review-and-archive.md", "reason": "Planning review and completion gate"}
+{"file": ".trellis/spec/guides/index.md", "reason": "Project thinking guides"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Reuse existing hook and settings paths"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Trace host data through module and user interface"}
+{"file": ".trellis/tasks/archive/2026-12/12-05-fix-follower-list-info/research/initial-investigation.md", "reason": "Symptom and host device investigation"}
+{"file": ".trellis/tasks/archive/2026-12/12-05-fix-follower-list-info/design.md", "reason": "Observed process comparison and routing contract"}
+{"file": ".trellis/tasks/archive/2026-12/12-05-fix-follower-list-info/implement.md", "reason": "Resource limits and device validation plan"}
+{"file": ".trellis/spec/trellis-plus/relation-web-conventions.md", "reason": "Relationship routing and layout contract"}
