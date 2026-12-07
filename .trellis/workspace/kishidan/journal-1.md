@@ -383,3 +383,37 @@ Block the 3.20.4 Play recovery update startup path and record device verificatio
 ### Next Steps
 
 - Phone setting-service synchronization and untested host paths remain documented in the archived task.
+
+
+## Session 12: Fix follower list compatibility
+<!-- trellis-session: v=2 fp=c13f8ace173f938a -->
+
+**Date**: 2026-12-07
+**Task**: Fix follower list compatibility
+**Branch**: `magical-mirai`
+
+### Summary
+
+Restore the follower and following page with scoped main-process routing and a guarded top-inset correction.
+
+### Main Changes
+
+- Preserve relationship-page Intent data while routing the supported host version to its existing main-process WebView.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `91afc480d8c4a97be03738b9931e5919d0628f46` | fix: restore follower list in international app |
+
+### Testing
+
+- [OK] 67 JVM tests, 54 Android regression cases, lint and debug builds passed; Android 16 and 15 device checks passed.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- The user accepted the recorded post-preflight launch-race limitation; other untested conditions remain in the archived verification record.
