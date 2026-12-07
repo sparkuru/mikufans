@@ -30,6 +30,36 @@ class BlockUpdateHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (env.packageName != TARGET_PACKAGE || env.processName != TARGET_PACKAGE) return
         if (!isSupportedVersion()) return
 
+        installRecoveryUpdateHook()
+        installHostUpdateHooks()
+    }
+
+    private fun installRecoveryUpdateHook() {
+        val provider = RECOVERY_PROVIDER_CLASS.from(classLoader)
+        if (provider == null) {
+            log("BlockUpdate recovery skipped: provider unavailable")
+            return
+        }
+        val startUpdate = findVoidInstanceMethod(provider, "startUpdate")
+        if (startUpdate == null) {
+            log("BlockUpdate recovery skipped: target signature unavailable")
+            return
+        }
+
+        runCatching {
+            env.hookBefore(startUpdate) { param ->
+                if (!updatePreference.isEnabled()) return@hookBefore
+                param.result = null
+                log("BlockUpdate intercepted Play recovery update")
+            }
+        }.onSuccess {
+            log("BlockUpdate recovery hook installed")
+        }.onFailure {
+            log("BlockUpdate recovery hook registration failed", it)
+        }
+    }
+
+    private fun installHostUpdateHooks() {
         val updater = UPDATER_CLASS.from(classLoader)
         val action = ACTION_CLASS.from(classLoader)
         val callback = CALLBACK_CLASS.from(classLoader)
@@ -103,6 +133,7 @@ class BlockUpdateHook(env: RoamingEnv) : BaseRoamingHook(env) {
         const val TARGET_PACKAGE = "com.bilibili.app.in"
         const val TARGET_VERSION = "3.20.4"
         const val TARGET_VERSION_CODE = 8230800L
+        const val RECOVERY_PROVIDER_CLASS = "com.android.vending.recovery.RecoveryUpdateContentProvider"
         const val UPDATER_CLASS = "com.bilibili.gripper.update.l\$a"
         const val ACTION_CLASS = "com.bilibili.gripper.api.updater.UpdaterActionType"
         const val CALLBACK_CLASS = "ar3.c"

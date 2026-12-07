@@ -184,17 +184,18 @@ The bridge editor's `commit()` invokes `apply()` and returns `true`; provider wr
 
 #### 1. Scope / trigger
 
-Use this contract when changing the `block_update_enabled` switch or its hook for `com.bilibili.app.in` 3.20.4. Android 11 device testing showed that the host may not resolve the module provider even while libxposed remote preferences work.
+Use this contract when changing the `block_update_enabled` switch or its hook for `com.bilibili.app.in` 3.20.4. Android 11 device testing showed that the host may not resolve the module provider even while libxposed remote preferences work. An optional Play recovery split can separately ask Google Play to open its update page during startup, even when the ordinary startup update check is blocked.
 
 #### 2. Signatures
 
 - `ModuleSettings.KEY_BLOCK_UPDATE_ENABLED: String` identifies the Boolean preference; `DEFAULT_BLOCK_UPDATE_ENABLED` is `true`.
 - `ModuleSettingsBridge.getBooleanFromAvailableSources(key: String, defValue: Boolean): Boolean?` reads the provider first and then remote preferences; `null` means neither value was obtainable.
 - `ModuleRemotePreferences.setBlockUpdateEnabled(context: Context, enabled: Boolean): Boolean` coordinates this switch's local and remote writes. Its result says whether both writes were confirmed, not that two stores are atomic.
+- The observed optional split declares `com.android.vending.recovery.RecoveryUpdateContentProvider`; its private instance method `startUpdate(): void` initiates Play recovery. Resolve the exact zero-argument instance signature, and treat a missing class or different signature as unavailable.
 
 #### 3. Contracts
 
-The hook runs only in the target package's main process, version code `8230800` / version name `3.20.4`, on the app's supported Android 8.0 or newer. If the setting is unavailable, it leaves the host method in control. Once a hook instance reads `false`, that instance stays disabled for its lifetime. The settings page says to restart the host and reports when synchronization is unconfirmed; hot reload may create another instance and was not separately verified.
+The hook runs only in the target package's main process, version code `8230800` / version name `3.20.4`, on the app's supported Android 8.0 or newer. If the setting is unavailable, it leaves the host method in control. Once a hook instance reads `false`, that instance stays disabled for its lifetime. The settings page says to restart the host and reports when synchronization is unconfirmed; hot reload may create another instance and was not separately verified. Register the optional recovery-method hook independently of the ordinary update hooks: when the setting is enabled, skip only that method; otherwise leave it in control. Do not disable the Provider or block Play globally as part of the module implementation.
 
 #### 4. Validation and error matrix
 
@@ -205,6 +206,8 @@ The hook runs only in the target package's main process, version code `8230800` 
 | Both reads unavailable or throw | Do not block the host update call; log without private data. |
 | Setting write cannot be confirmed | Attempt compensation and show the synchronization notice; do not claim an atomic commit. |
 | A confirmed `false` was read earlier by this hook instance | Keep update blocking disabled for that instance, even if a later source is stale. |
+| Recovery split absent or its method signature differs | Leave that optional path alone and still attempt the ordinary update hooks. |
+| Recovery method runs with a readable enabled setting | Skip the recovery call and record a non-sensitive hit; keep the Provider itself enabled. |
 
 #### 5. Good / base / bad cases
 
@@ -214,7 +217,7 @@ The hook runs only in the target package's main process, version code `8230800` 
 
 #### 6. Tests required
 
-Run `testDebugUnitTest` for source priority, unavailable reads, hook-instance disabled state, and local/remote write and compensation failures. For changed host behavior, verify the setting across a real process restart and use a controlled forced-update object plus logs; a build or missing dialog alone is insufficient. Existing stale snapshots, process death between writes, repeated compensation failures, hot reload, the direct `FORCE` action, and real server responses require explicit evidence before claiming coverage.
+Run `testDebugUnitTest` for source priority, unavailable reads, hook-instance disabled state, recovery method signature, and local/remote write and compensation failures. For changed host behavior, verify the setting across a real process restart and use a controlled forced-update object plus logs; a build or missing dialog alone is insufficient. Where the real recovery split and Play Store are available, restore the Provider's default component state and compare enabled and disabled settings using both a hook hit and the observed foreground activity. Existing stale snapshots, process death between writes, repeated compensation failures, hot reload, the direct `FORCE` action, and real server responses require explicit evidence before claiming coverage.
 
 #### 7. Wrong vs correct
 
