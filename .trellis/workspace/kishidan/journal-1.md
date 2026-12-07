@@ -349,3 +349,37 @@ Add single-part, manual-only historical skip suggestions with source provenance 
 ### Next Steps
 
 - No additional work requested; historical original CID and future website availability remain unverified.
+
+
+## Session 11: Fix Play recovery update redirect
+<!-- trellis-session: v=2 fp=d517bbf544f349c9 -->
+
+**Date**: 2026-12-07
+**Task**: Fix Play recovery update redirect
+**Branch**: `magical-mirai`
+
+### Summary
+
+Block the 3.20.4 Play recovery update startup path and record device verification limits accepted by the user.
+
+### Main Changes
+
+- Reuse the existing restart-scoped update setting for the optional recovery split.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b5ec5585b37439429bcdfd4fe00cf720069ec3c5` | fix: block Play recovery update on startup |
+
+### Testing
+
+- [OK] 64 JVM tests, 42 Android regression cases, lint and debug builds passed; Android 15 startup and Android 11 setting comparison verified.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Phone setting-service synchronization and untested host paths remain documented in the archived task.

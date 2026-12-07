@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 10
-- **Last Active**: 2026-12-05
+- **Total Sessions**: 11
+- **Last Active**: 2026-12-07
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~351 | Active |
+| `journal-1.md` | ~385 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 11 | 2026-12-07 | Fix Play recovery update redirect | `b5ec5585b37439429bcdfd4fe00cf720069ec3c5` | `magical-mirai` |
 | 10 | 2026-12-05 | Integrate historical skip data | `6ead5a187c53e8cf16dd0dfdfbca9460cd72ee5d` | `magical-mirai` |
 | 9 | 2026-12-05 | 实现 Bilibili 空降助手 | `59e7598e8dfaee017d9284fd96210aeda6366821` | `magical-mirai` |
 | 8 | 2026-12-05 | Five-feature integration acceptance | `d2dff32` | `magical-mirai` |
