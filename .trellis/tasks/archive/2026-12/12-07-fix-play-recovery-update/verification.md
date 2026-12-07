@@ -2,6 +2,7 @@
 
 ## 实现和构建
 
+- 修复提交：`b5ec5585b37439429bcdfd4fe00cf720069ec3c5`。
 - 在国际版 3.20.4 主进程中，独立解析可选恢复分片的 `RecoveryUpdateContentProvider.startUpdate(): void`，只在现有更新拦截开关明确开启时阻止调用。普通更新 hook 仍独立注册；开关不可读取时放行。
 - 候选 APK 为 `v1.0.3-178`，SHA-256 `3eed25be83e67dcefde0522639ad49d1873aa3d77f3688d0d7bad1e6b9fc1d30`。已核对手机上安装 APK 的散列与之相同。
 - `./hako env JAVA_TOOL_OPTIONS=-Duser.home=/app/.devhome gradle --offline --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest` 成功；64 个 JVM 测试通过，Lint 0 错误、14 个已有警告。

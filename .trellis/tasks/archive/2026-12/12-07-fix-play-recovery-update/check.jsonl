@@ -7,4 +7,4 @@
 {"file": ".trellis/spec/guides/index.md", "reason": "Thinking guide index"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Reuse reflection and hook patterns"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Settings, hook and host process boundaries"}
-{"file": ".trellis/tasks/12-07-fix-play-recovery-update/research/device-findings.md", "reason": "Observed device failure, split entry and current workaround"}
+{"file": ".trellis/tasks/archive/2026-12/12-07-fix-play-recovery-update/research/device-findings.md", "reason": "Observed device failure, split entry and current workaround"}

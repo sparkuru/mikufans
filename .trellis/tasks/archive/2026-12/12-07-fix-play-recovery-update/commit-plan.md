@@ -6,7 +6,7 @@
    - `app/src/main/java/im/majo/mikufans/feats/hook/BlockUpdateHook.kt`
    - `app/src/test/java/im/majo/mikufans/feats/hook/UpdateBlockingPreferenceTest.kt`
    - `.trellis/spec/trellis-plus/android-conventions.md`
-   - `.trellis/tasks/12-07-fix-play-recovery-update/` 下本任务的计划、上下文、研究和验证记录。
+   - 本任务的计划、上下文、研究和验证记录，现位于 `.trellis/tasks/archive/2026-12/12-07-fix-play-recovery-update/`。
 2. `chore(task): archive Play recovery update fix`
    - 仅归档本任务并记录实际验证与限制，按项目规则添加一个 Codex attribution trailer。
    - 在 `.trellis/mainline.md` 添加本任务记录；只暂存此次新增的任务记录，保留其中已有的粉丝列表未提交修改。
