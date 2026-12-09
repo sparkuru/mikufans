@@ -1,0 +1,12 @@
+{"file": ".trellis/mainline.md", "reason": "Project direction and continuation policy"}
+{"file": ".trellis/spec/trellis-plus/index.md", "reason": "Shared project policy index"}
+{"file": ".trellis/spec/trellis-plus/development-principles.md", "reason": "Scope, user data preservation, and verification"}
+{"file": ".trellis/spec/trellis-plus/android-conventions.md", "reason": "Android settings and host synchronization contracts"}
+{"file": ".trellis/spec/trellis-plus/development.md", "reason": "Android build, devices, and verification"}
+{"file": ".trellis/spec/trellis-plus/ui-validation.md", "reason": "Native UI planning and validation"}
+{"file": ".trellis/spec/trellis-plus/review-and-archive.md", "reason": "Review and task completion requirements"}
+{"file": ".trellis/spec/guides/index.md", "reason": "Shared engineering guides"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Settings storage and UI cross-layer boundaries"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Reuse existing settings infrastructure"}
+{"file": ".trellis/tasks/archive/2026-12/12-09-import-export-settings/design.md", "reason": "Backup schema, restore contract, and native UI decisions"}
+{"file": ".trellis/spec/trellis-plus/settings-backup.md", "reason": "Settings backup format, synchronization, and safety contract"}

@@ -25,6 +25,7 @@
 
 | Work | State | Readiness and evidence |
 | --- | --- | --- |
+| Configuration import and export | complete | `.trellis/tasks/archive/2026-12/12-09-import-export-settings/verification.md` records implementation commit `8c68e7b`, 96 JVM tests, 65 Android regression cases, Lint, Android 11 host on/off and interrupted-restore checks, and the user's acceptance of the documented recovery limits. |
 | Bootstrap shared development policy | complete | The task record and evidence are in `.trellis/tasks/archive/2026-11/00-bootstrap-guidelines/`; archive commit `b3931f1f05280d20a3b5ca78ff759b0a46a45aba` contains exactly one Codex trailer. |
 | Original five BBZQ feature items | complete | `.trellis/tasks/archive/2026-12/11-27-impl-bbzq-new-features/verification.md` records integration review commit `d2dff32`, 54 JVM tests, 29 Android regression cases, Lint, debug builds, and Android 11 combination checks. The user accepted the documented limits, including no current-run exact comparison of the dynamic goods URL and reliance on the child records for update and telemetry hook hits. |
 | Follower-list information repair | complete | `.trellis/tasks/archive/2026-12/12-05-fix-follower-list-info/verification.md` records work commit `91afc48`, Android 16 / Android 15 process and layout checks, 67 JVM tests, 54 Android cases and bounded builds. The user confirmed the Android 16 result and accepted the stated launch-race limit; other untested conditions are recorded. |
