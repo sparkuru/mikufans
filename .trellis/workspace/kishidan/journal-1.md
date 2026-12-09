@@ -417,3 +417,37 @@ Restore the follower and following page with scoped main-process routing and a g
 ### Next Steps
 
 - The user accepted the recorded post-preflight launch-race limitation; other untested conditions remain in the archived verification record.
+
+
+## Session 13: 配置导入导出与中断恢复
+<!-- trellis-session: v=2 fp=93b1f40fb6dfe090 -->
+
+**Date**: 2026-12-09
+**Task**: 配置导入导出与中断恢复
+**Branch**: `magical-mirai`
+
+### Summary
+
+实现设置备份、校验与中断后的本机快照同步，完成 Android 11 实机验证并按用户确认归档。
+
+### Main Changes
+
+- 加入系统文件选择器导入导出、白名单和中断恢复提示。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8c68e7b1472404bb9b3dad4ac0add67801020893` | feat: add settings backup and recovery |
+
+### Testing
+
+- [OK] 96 项 JVM 测试、65 项 Android 回归，Lint 0 错误、16 条已有警告；宿主两态及进程中断恢复实测通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 按需继续维护，注意远端写入非原子且真实云文件和其他 Android 版本尚未实测。
