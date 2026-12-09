@@ -68,7 +68,37 @@
     <string name="section_ui_customize">界面定制</string>
     <string name="section_playback_purify">播放净化</string>
     <string name="section_story_purify">竖屏视频净化</string>
+    <string name="section_settings_backup">配置备份</string>
     <string name="section_about">关于</string>
+
+    <string name="settings_backup_export_title">导出配置</string>
+    <string name="settings_backup_export_summary">将模块设置保存为文件，不包含账号密钥和运行状态。</string>
+    <string name="settings_backup_import_title">导入配置</string>
+    <string name="settings_backup_import_summary">从备份文件恢复模块设置，导入前可确认。</string>
+    <string name="settings_backup_exporting">正在导出配置。</string>
+    <string name="settings_backup_reading">正在读取配置。</string>
+    <string name="settings_backup_importing">正在写入配置。如果应用被系统关闭，导入可能中断；重新打开并连接框架后会按本机保留的设置重试同步。如需恢复备份，请重新导入。</string>
+    <string name="settings_backup_leave">返回</string>
+    <string name="settings_backup_export_cancelled">已停止等待导出。文件提供程序可能仍在写入，所选文件可能不完整，请检查或删除。</string>
+    <string name="settings_backup_read_cancelled">已取消读取配置，当前设置未更改。</string>
+    <string name="settings_backup_confirm_title">确认导入配置</string>
+    <string name="settings_backup_confirm_message">导入会用备份替换模块设置；备份中没有的设置将恢复默认值。账号密钥和设备运行状态不会更改。是否继续？</string>
+    <string name="settings_backup_confirm_import">导入</string>
+    <string name="settings_backup_result_title">配置备份</string>
+    <string name="settings_backup_picker_failed">无法打开系统文件选择器，请检查文件管理器后重试。</string>
+    <string name="settings_backup_selection_failed">未收到所选文件，请重新选择。</string>
+    <string name="settings_backup_export_success">配置已导出。</string>
+    <string name="settings_backup_export_failed">导出失败。请检查保存位置，删除可能不完整的文件后重试。</string>
+    <string name="settings_backup_read_failed">无法读取所选文件，请检查文件和访问权限后重试。</string>
+    <string name="settings_backup_invalid">文件不是可用的 mikufans 配置，或版本不受支持。当前设置未更改。</string>
+    <string name="settings_backup_import_success">配置已导入。请重启哔哩哔哩使设置生效。</string>
+    <string name="settings_backup_import_pending">配置已保存到本机；框架连接后将尝试同步。请确认框架状态并重启哔哩哔哩。</string>
+    <string name="settings_backup_import_rolled_back">导入失败，本机设置未更改或已恢复。请检查框架状态和当前设置后重试。</string>
+    <string name="settings_backup_import_uncertain">导入中断，设置状态无法确认。框架连接后会按本机保留的设置尝试同步；请核对配置，如需恢复备份请重新导入并重启哔哩哔哩。</string>
+    <string name="settings_recovery_pending">上次导入可能未完成，配置同步尚未确认。请检查框架连接并核对本机设置；如需恢复备份，请重新导入。</string>
+    <string name="settings_recovery_review">之前导入的同步已按本机保存的配置重试。请核对设置并重启哔哩哔哩；如需恢复备份，请重新导入。</string>
+    <string name="settings_recovery_acknowledge">已核对</string>
+    <string name="settings_backup_side_effects_failed">桌面图标或内存状态更新未确认，请重新打开设置并检查。</string>
 
     <!-- 分享與複製 -->
     <string name="share_purify_title">净化分享</string>

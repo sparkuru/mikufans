@@ -29,6 +29,8 @@ class SettingsContentFactory(
     private val prefs: SharedPreferences,
     private val page: String,
     private val openPage: (String) -> Unit,
+    private val exportSettings: () -> Unit,
+    private val importSettings: () -> Unit,
 ) {
     private val tagCheckBoxes = mutableMapOf<String, CheckBox>()
     private val bottomBarItemCheckBoxes = mutableMapOf<String, CheckBox>()
@@ -116,6 +118,9 @@ class SettingsContentFactory(
                     pageRoot.addView(createSectionLabel(context.getString(R.string.about_hidden_features_title)))
                     pageRoot.addView(createSectionCard(hiddenFeaturesEntryRows()))
                 }
+
+                pageRoot.addView(createSectionLabel(context.getString(R.string.section_settings_backup)))
+                pageRoot.addView(createSectionCard(settingsBackupRows()))
 
                 pageRoot.addView(createSectionLabel(context.getString(R.string.section_about)))
                 pageRoot.addView(createSectionCard(aboutRows()))
@@ -559,6 +564,21 @@ class SettingsContentFactory(
         rows += createTagGroup()
         rows += createBlockedCountRow()
         return rows
+    }
+
+    private fun settingsBackupRows(): List<View> {
+        fun backupRow(titleId: Int, summaryId: Int, onClick: () -> Unit): View {
+            val title = context.getString(titleId)
+            val summary = context.getString(summaryId)
+            return createClickableInfoRow(title, summary, onClick).apply {
+                minimumHeight = dp(48)
+                contentDescription = "$title。$summary"
+            }
+        }
+        return listOf(
+            backupRow(R.string.settings_backup_export_title, R.string.settings_backup_export_summary, exportSettings),
+            backupRow(R.string.settings_backup_import_title, R.string.settings_backup_import_summary, importSettings),
+        )
     }
 
     private fun aboutRows(): List<View> {
@@ -1187,13 +1207,25 @@ class SettingsContentFactory(
 
     private fun saveSelectedTags() {
         prefs.edit()
-            .putStringSet(ModuleSettings.KEY_PURIFY_STORY_VIDEO_AD_TAGS, selectedTagKeys().toMutableSet())
+            .putStringSet(
+                ModuleSettings.KEY_PURIFY_STORY_VIDEO_AD_TAGS,
+                updateCheckedSelections(
+                    ModuleSettings.getPurifyStoryVideoAdTags(prefs),
+                    tagCheckBoxes.mapValues { it.value.isChecked },
+                ).toMutableSet(),
+            )
             .apply()
     }
 
     private fun saveHiddenBottomBarItems() {
         prefs.edit()
-            .putStringSet(ModuleSettings.KEY_HIDDEN_BOTTOM_BAR_ITEMS, hiddenBottomBarItemIds().toMutableSet())
+            .putStringSet(
+                ModuleSettings.KEY_HIDDEN_BOTTOM_BAR_ITEMS,
+                updateHiddenSelections(
+                    ModuleSettings.getHiddenBottomBarItems(prefs),
+                    bottomBarItemCheckBoxes.mapValues { it.value.isChecked },
+                ).toMutableSet(),
+            )
             .apply()
     }
 
@@ -1201,28 +1233,25 @@ class SettingsContentFactory(
         prefs.edit()
             .putStringSet(
                 ModuleSettings.KEY_HIDDEN_HOME_RECOMMEND_ITEMS,
-                hiddenHomeRecommendItemKeys().toMutableSet(),
+                updateHiddenSelections(
+                    ModuleSettings.getHiddenHomeRecommendItems(prefs),
+                    homeRecommendItemCheckBoxes.mapValues { it.value.isChecked },
+                ).toMutableSet(),
             )
             .apply()
     }
 
     private fun saveHiddenHomeComponents() {
         prefs.edit()
-            .putStringSet(ModuleSettings.KEY_HIDDEN_HOME_COMPONENTS, hiddenHomeComponentClassNames().toMutableSet())
+            .putStringSet(
+                ModuleSettings.KEY_HIDDEN_HOME_COMPONENTS,
+                updateHiddenSelections(
+                    ModuleSettings.getHiddenHomeComponents(prefs),
+                    homeComponentCheckBoxes.mapValues { it.value.isChecked },
+                ).toMutableSet(),
+            )
             .apply()
     }
-
-    private fun selectedTagKeys(): Set<String> =
-        tagCheckBoxes.filterValues { it.isChecked }.keys.toSet()
-
-    private fun hiddenBottomBarItemIds(): Set<String> =
-        bottomBarItemCheckBoxes.filterValues { !it.isChecked }.keys.toSet()
-
-    private fun hiddenHomeRecommendItemKeys(): Set<String> =
-        homeRecommendItemCheckBoxes.filterValues { !it.isChecked }.keys.toSet()
-
-    private fun hiddenHomeComponentClassNames(): Set<String> =
-        homeComponentCheckBoxes.filterValues { !it.isChecked }.keys.toSet()
 
     private fun showRuntimeEnvironmentDialog() {
         val content = TextView(context).apply {

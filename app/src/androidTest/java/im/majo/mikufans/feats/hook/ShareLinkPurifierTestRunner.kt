@@ -7,6 +7,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import im.majo.mikufans.SettingsBackupRegressionCases
+import im.majo.mikufans.SettingsBackupLifecycleRegressionCases
 import im.majo.mikufans.feats.SponsorBlockRegressionCases
 import im.majo.mikufans.feats.HistoricalSponsorRegressionCases
 import java.io.IOException
@@ -281,7 +283,8 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
             assertEquals(ComponentName(RELATION_HOST_PACKAGE, RELATION_WEB_ACTIVITY), original.component)
         },
     ) + RelationWebLayoutRegressionCases.cases(this) +
-        SponsorBlockRegressionCases.cases() + HistoricalSponsorRegressionCases.cases()
+        SponsorBlockRegressionCases.cases() + HistoricalSponsorRegressionCases.cases() +
+        SettingsBackupRegressionCases.cases(targetContext) + SettingsBackupLifecycleRegressionCases.cases(this)
 
     private fun assertAndroidUriAgreement(original: String, expected: DynamicLinkTarget) {
         val data = Intent.parseUri(original, 0).data?.toString()

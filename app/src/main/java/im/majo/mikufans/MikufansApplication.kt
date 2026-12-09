@@ -3,6 +3,8 @@ package im.majo.mikufans
 import android.app.Application
 
 class MikufansApplication : Application() {
+    internal val settingsBackupController by lazy { SettingsBackupController(this) }
+
     override fun onCreate() {
         super.onCreate()
         ModuleRemotePreferences.init(this)

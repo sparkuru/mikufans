@@ -26,6 +26,7 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
         syncSnapshot(prefs)
     }
 
+    @Synchronized
     override fun onServiceBind(service: XposedService) {
         this.service = service
         appContext?.let { context ->
@@ -33,18 +34,45 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
         }
     }
 
+    @Synchronized
     override fun onServiceDied(service: XposedService) {
         if (this.service === service) this.service = null
     }
 
     @Synchronized
     fun syncSnapshot(prefs: SharedPreferences) {
-        val values = prefs.all
-        withRemoteEditor { editor ->
-            editor.clear()
-            values.forEach { (key, value) -> editor.putValue(key, value) }
-        }
+        val recovery = appContext?.let(SettingsRecoveryStorage::preferences)
+        syncSnapshotCoordinated(
+            readLocal = { prefs.all },
+            confirmLocal = { values -> commitPreferenceChanges(prefs, values) },
+            writeRemote = { values ->
+                withRemoteEditor { editor ->
+                    editor.clear()
+                    values.forEach { (key, value) -> editor.putValue(key, value) }
+                }
+            },
+            isPending = { recovery != null && SettingsRecoveryStorage.notice(recovery) == SettingsRecoveryNotice.PENDING },
+            finishRecovery = { recovery != null && SettingsRecoveryStorage.finishRecovery(recovery) },
+        )
     }
+
+    @Synchronized
+    internal fun <T> syncSnapshotCoordinated(
+        readLocal: () -> T,
+        confirmLocal: (T) -> Boolean,
+        writeRemote: (T) -> Boolean,
+        isPending: () -> Boolean,
+        finishRecovery: () -> Boolean,
+    ): Boolean = syncWithPendingRecovery(
+        isPending = isPending,
+        syncRemote = {
+            val local = readLocal()
+            // SharedPreferences can change in memory even when an earlier commit failed.
+            // Confirm that exact snapshot on disk before it can clear a pending recovery.
+            if (isPending() && !confirmLocal(local)) false else writeRemote(local)
+        },
+        finishRecovery = finishRecovery,
+    )
 
     @Synchronized
     fun applyOperations(operations: List<PreferenceOperation>) {
@@ -58,6 +86,13 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
                 }
             }
         }
+    }
+
+    @Synchronized
+    internal fun <T> writeCoordinated(writeLocal: () -> T, writeRemote: () -> Unit): T {
+        val result = writeLocal()
+        writeRemote()
+        return result
     }
 
     @Synchronized
@@ -84,6 +119,54 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
         enabled,
     )
 
+    @Synchronized
+    internal fun restoreSettings(context: Context, values: Map<String, Any>): SettingsRestoreResult {
+        val local = context.moduleSettingsPreferences()
+        val previousLocal = runCatching { SettingsBackup.replacement(SettingsBackup.snapshot(local)) }
+            .getOrElse { return SettingsRestoreResult.ROLLED_BACK }
+        val target = SettingsBackup.replacement(values)
+        val remote = service?.let { currentService ->
+            runCatching { currentService.getRemotePreferences(ModuleSettings.PREFS_NAME) }
+                .getOrElse { return SettingsRestoreResult.ROLLED_BACK }
+        }
+        val previousRemote = remote?.let {
+            runCatching { SettingsBackup.replacement(SettingsBackup.snapshot(it)) }
+                .getOrElse { return SettingsRestoreResult.ROLLED_BACK }
+        }
+        val recovery = SettingsRecoveryStorage.preferences(context)
+        return restoreWithPendingRecovery(
+            begin = { SettingsRecoveryStorage.begin(recovery) },
+            finishImport = { SettingsRecoveryStorage.finishImport(recovery) },
+            restore = {
+                restoreCoordinatedSettings(
+                    target = target,
+                    previousLocal = previousLocal,
+                    previousRemote = previousRemote,
+                    restartScopedDefaults = SettingsBackup.restartScopedDefaults,
+                    writeLocal = { commitPreferenceChanges(local, it) },
+                    writeRemote = { changes -> remote != null && commitPreferenceChanges(remote, changes) },
+                )
+            },
+        )
+    }
+
+    private fun commitPreferenceChanges(prefs: SharedPreferences, changes: Map<String, Any?>): Boolean {
+        val editor = prefs.edit()
+        changes.forEach { (key, value) ->
+            when (value) {
+                null -> editor.remove(key)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is String -> editor.putString(key, value)
+                is Set<*> -> editor.putStringSet(key, value.map { it as String }.toMutableSet())
+                else -> throw IllegalArgumentException("Invalid preference value")
+            }
+        }
+        return editor.commit()
+    }
+
     private fun setBooleanPreference(context: Context, key: String, default: Boolean, enabled: Boolean): Boolean = runCatching {
         val remote = service?.getRemotePreferences(ModuleSettings.PREFS_NAME) ?: return@runCatching false
         val local = context.moduleSettingsPreferences()
@@ -100,15 +183,15 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
         )
     }.getOrDefault(false)
 
-    private fun withRemoteEditor(block: (SharedPreferences.Editor) -> Unit) {
-        val currentService = service ?: return
-        runCatching {
+    private fun withRemoteEditor(block: (SharedPreferences.Editor) -> Unit): Boolean {
+        val currentService = service ?: return false
+        return runCatching {
             val editor = currentService.getRemotePreferences(ModuleSettings.PREFS_NAME).edit()
             block(editor)
             editor.commit()
         }.onFailure {
-            Log.w(TAG, "sync remote preferences failed: ${it.javaClass.simpleName}: ${it.message}")
-        }
+            Log.w(TAG, "sync remote preferences failed: ${it.javaClass.simpleName}")
+        }.getOrDefault(false)
     }
 
     private fun SharedPreferences.Editor.putValue(key: String, value: Any?) {
@@ -127,6 +210,41 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
 
     private fun Context.moduleSettingsPreferences(): SharedPreferences =
         getSharedPreferences(ModuleSettings.PREFS_NAME, Context.MODE_PRIVATE)
+}
+
+internal fun restoreCoordinatedSettings(
+    target: Map<String, Any?>,
+    previousLocal: Map<String, Any?>,
+    previousRemote: Map<String, Any?>?,
+    restartScopedDefaults: Map<String, Boolean>,
+    writeLocal: (Map<String, Any?>) -> Boolean,
+    writeRemote: (Map<String, Any?>) -> Boolean,
+): SettingsRestoreResult {
+    fun writeSafely(writer: (Map<String, Any?>) -> Boolean, values: Map<String, Any?>): Boolean =
+        values.isEmpty() || runCatching { writer(values) }.getOrDefault(false)
+
+    if (previousRemote == null) {
+        if (writeSafely(writeLocal, target)) return SettingsRestoreResult.PENDING_REMOTE
+        return if (writeSafely(writeLocal, previousLocal)) SettingsRestoreResult.ROLLED_BACK
+        else SettingsRestoreResult.UNCERTAIN
+    }
+
+    fun restorePrevious(localMayHaveChanged: Boolean): SettingsRestoreResult {
+        if (localMayHaveChanged) {
+            val disabled = restartScopedDefaults.keys.associateWith { false }
+            if (!writeSafely(writeRemote, disabled)) return SettingsRestoreResult.UNCERTAIN
+            if (!writeSafely(writeLocal, previousLocal)) return SettingsRestoreResult.UNCERTAIN
+        }
+        return if (writeSafely(writeRemote, previousRemote)) SettingsRestoreResult.ROLLED_BACK
+        else SettingsRestoreResult.UNCERTAIN
+    }
+
+    val disabled = restartScopedDefaults.filter { (key, default) -> (target[key] as? Boolean ?: default).not() }
+        .keys.associateWith { false }
+    if (!writeSafely(writeRemote, disabled)) return restorePrevious(localMayHaveChanged = false)
+    if (!writeSafely(writeLocal, target)) return restorePrevious(localMayHaveChanged = true)
+    if (!writeSafely(writeRemote, target)) return restorePrevious(localMayHaveChanged = true)
+    return SettingsRestoreResult.SUCCESS
 }
 
 internal fun saveCoordinatedBooleanPreference(
