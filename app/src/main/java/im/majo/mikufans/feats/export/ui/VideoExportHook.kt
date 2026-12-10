@@ -1,6 +1,7 @@
 package im.majo.mikufans.feats.export.ui
 
 import android.app.Activity
+import android.app.Application
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -34,6 +35,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         Collections.newSetFromMap(WeakHashMap<Activity, Boolean>()),
     )
     private val leftoverReported = AtomicBoolean(false)
+    private val lifecycleRegistered = AtomicBoolean(false)
 
     /** Per-page service instances so split-screen pages never share an identity. */
     private val menuServices: MutableMap<Activity, WeakReference<Any>> =
@@ -87,7 +89,48 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
             log("VideoExport skipped: constructor hook failed", error)
             return
         }
+        registerPageLifecycle()
         log("startHook: VideoExport, methods=1")
+    }
+
+    /**
+     * Re-binds the running job's dialog when an ordinary details page is resumed.
+     *
+     * The host rebuilds that page on rotation or when the user returns to it, and the
+     * new instance starts without the dialog. Only the dialog is recreated: stopping or
+     * destroying a page drops its dialog and never cancels the job, which keeps running
+     * on its own thread and is reported through the persisted state and the result toast.
+     * Stopping also keeps the dialog window out of the host's page teardown.
+     */
+    private fun registerPageLifecycle() {
+        if (lifecycleRegistered.get()) return
+        val application = (env.hostContext.applicationContext as? Application)
+            ?: (env.hostContext as? Application)
+            ?: return
+        val callbacks = object : PageLifecycleCallbacks() {
+            override fun onActivityResumed(activity: Activity) {
+                if (activity.javaClass.name != DETAILS_ACTIVITY) return
+                runCatching { flow?.attachProgress(activity) }
+                    .onFailure { error ->
+                        log("VideoExport progress rebind failed: ${error.javaClass.simpleName}", null)
+                    }
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                if (activity.javaClass.name != DETAILS_ACTIVITY) return
+                runCatching { flow?.detachProgress(activity) }
+            }
+
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activity.javaClass.name != DETAILS_ACTIVITY) return
+                runCatching { flow?.detachProgress(activity) }
+            }
+        }
+        runCatching { application.registerActivityLifecycleCallbacks(callbacks) }
+            .onSuccess { lifecycleRegistered.set(true) }
+            .onFailure { error ->
+                log("VideoExport lifecycle registration failed", error)
+            }
     }
 
     private fun isSupportedVersion(): Boolean {
@@ -116,6 +159,9 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         menuServices[activity] = WeakReference(service)
         flow?.prepare(activity)
         installEntry(activity)
+        // The menu service is rebuilt with the page, so this path also restores the
+        // dialog when the page was recreated instead of only resumed.
+        flow?.attachProgress(activity)
         reportLeftoverState()
     }
 
@@ -176,6 +222,8 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private fun openExportMenu(activity: Activity) {
         if (!isActivityAlive(activity)) return
         if (ExportJobs.isRunning()) {
+            // Bring back this page's progress dialog instead of only refusing the trigger.
+            if (flow?.attachProgress(activity) == true) return
             toast(ExportMessages.BUSY)
             return
         }

@@ -2,6 +2,7 @@ package im.majo.mikufans.feats.export.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Application
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
@@ -30,8 +31,14 @@ import java.util.concurrent.atomic.AtomicInteger
  * The job keeps a `PARTIAL_WAKE_LOCK` only for its own duration so locking the screen
  * does not pause the copy. No foreground service or new permission is added: when the
  * host process is killed the persisted record is left for the entry point to close as
- * interrupted. UI work is skipped when the activity is gone; the persisted state and
- * the toast remain.
+ * interrupted.
+ *
+ * The dialog is bound to a page, not to the job: [attach] shows the running job again
+ * after the page is resumed or rebuilt, [detach] drops only that page's dialog, and a
+ * finished job ignores later attachments. The runner keeps the latest progress in
+ * [ExportJobMonitor] instead of in the dialog, so leaving or rotating the page never
+ * changes the task. UI work is skipped when the activity is gone; the persisted state
+ * and the toast remain.
  */
 internal class ExportJobRunner(
     private val context: Context,
@@ -39,6 +46,16 @@ internal class ExportJobRunner(
     private val logger: (String, Throwable?) -> Unit,
 ) {
     private val cancelRequested = AtomicBoolean(false)
+    private val monitor = ExportJobMonitor()
+
+    /**
+     * Dialogs by page. Every access runs on the main thread (`attach`, `detach`,
+     * `finish` and the dialog's own cancel button), so no lock is needed.
+     *
+     * Entries are removed when their dialog closes, because a dialog strongly holds the
+     * page context it was built with: weak keys alone would never let that page go.
+     */
+    private val attachments = HashMap<Activity, ProgressDialog>(2)
 
     @Volatile
     private var session: ExportSession? = null
@@ -49,16 +66,13 @@ internal class ExportJobRunner(
             return false
         }
         cancelRequested.set(false)
-        var widgets: Widgets? = null
         return try {
             val runningSession = ExportEngine.createSession(context, logger)
             session = runningSession
-            widgets = if (activity != null && isActivityAlive(activity)) {
-                showProgress(activity, runningSession)
-            } else {
-                null
-            }
-            val jobWidgets = widgets
+            val job = monitor.begin(ExportProgressSnapshot(ExportStage.PREPARING, null, cancellable = true))
+            // Per job, so a stale sample cannot change the throttle state of the next job.
+            val publishedPercent = AtomicInteger(Int.MIN_VALUE)
+            attach(activity)
             Thread({
                 val wakeLock = acquireWakeLock()
                 var result: ExportResult = ExportResult.Failure(
@@ -69,7 +83,7 @@ internal class ExportJobRunner(
                     result = if (cancelRequested.get()) {
                         ExportResult.Cancelled(ExportStateWrite.NOT_ATTEMPTED, false, false)
                     } else {
-                        runJob(task, uri, jobWidgets)
+                        runJob(task, uri, job, publishedPercent)
                     }
                 } catch (error: Exception) {
                     logger("video export job failed: ${error.javaClass.simpleName}", null)
@@ -77,34 +91,81 @@ internal class ExportJobRunner(
                     releaseWakeLock(wakeLock)
                     session = null
                     val finished = result
-                    mainHandler.post { finish(jobWidgets, finished) }
+                    mainHandler.post { finish(finished) }
                 }
             }, "mikufans-export").start()
             true
         } catch (error: Exception) {
             // A job that never reached its thread must not leave the single slot claimed.
             logger("video export start failed: ${error.javaClass.simpleName}", null)
-            session = null
-            widgets?.release()
-            ExportJobs.end()
+            abandon()
             toast(ExportMessages.START_FAILED)
             false
         }
     }
 
-    private fun runJob(task: ExportTask, uri: Uri, widgets: Widgets?): ExportResult {
+    /**
+     * Binds the running job's progress dialog to [activity], or re-renders the one this
+     * page already owns.
+     *
+     * The hook calls this when an ordinary details page is resumed or its entry is
+     * installed, so leaving and returning (or rotating) shows progress again.
+     *
+     * @return false when no job runs, the job is already stopping, the page is gone, or
+     * the dialog cannot be built. The job itself continues in every case.
+     */
+    fun attach(activity: Activity?): Boolean {
+        if (activity == null || !isActivityAlive(activity)) return false
+        // A cancel already dismissed the dialog; rebinding it would show a job that is
+        // about to report its result.
+        if (cancelRequested.get()) return false
+        if (!monitor.isActive()) return false
+        val existing = attachments[activity]
+        if (existing != null) {
+            return runCatching { monitor.attach(existing) }.getOrElse { error ->
+                logger("video export progress rebind failed: ${error.javaClass.simpleName}", null)
+                false
+            }
+        }
+        val dialog = createProgressDialog(activity) ?: return false
+        val attached = runCatching { monitor.attach(dialog) }.getOrElse { error ->
+            logger("video export progress dialog failed: ${error.javaClass.simpleName}", null)
+            false
+        }
+        if (!attached) {
+            dialog.close()
+            return false
+        }
+        attachments[activity] = dialog
+        return true
+    }
+
+    /**
+     * Drops [activity]'s dialog while the job keeps running.
+     *
+     * The host stops, destroys or rebuilds the page; cancelling here would abort the
+     * export on rotation or a back navigation. A later resume attaches a new dialog.
+     */
+    fun detach(activity: Activity?) {
+        val page = activity ?: return
+        val dialog = attachments.remove(page) ?: return
+        monitor.detach(dialog)
+        dialog.close()
+    }
+
+    private fun runJob(task: ExportTask, uri: Uri, job: Int, publishedPercent: AtomicInteger): ExportResult {
         val descriptor = runCatching { context.contentResolver.openFileDescriptor(uri, "rw") }.getOrNull()
             ?: return ExportResult.Failure(ExportErrorCode.TARGET_UNAVAILABLE, ExportStateWrite.NOT_ATTEMPTED)
         return descriptor.use { opened ->
             val active = session
                 ?: return ExportResult.Failure(ExportErrorCode.TARGET_UNAVAILABLE, ExportStateWrite.NOT_ATTEMPTED)
             active.run(task, opened.fileDescriptor) { progress ->
-                updateProgress(widgets, progress)
+                publishProgress(job, publishedPercent, progress)
             }
         }
     }
 
-    private fun showProgress(activity: Activity, runningSession: ExportSession): Widgets? = runCatching {
+    private fun createProgressDialog(activity: Activity): ProgressDialog? = runCatching {
         val padding = dp(activity, 24)
         val layout = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -125,55 +186,58 @@ internal class ExportJobRunner(
                 topMargin = dp(activity, 12)
             },
         )
+        lateinit var progressDialog: ProgressDialog
         val dialog = hostDialog(activity)
             .setTitle(ExportMessages.PROGRESS_TITLE)
             .setView(layout)
-            .setNegativeButton(ExportMessages.CANCEL) { current, _ ->
-                requestCancel(runningSession)
-                current.dismiss()
-            }
-            .setOnCancelListener { requestCancel(runningSession) }
+            .setNegativeButton(ExportMessages.CANCEL) { _, _ -> progressDialog.cancelFromUser() }
+            .setOnCancelListener { progressDialog.cancelFromUser() }
             .create()
+        progressDialog = ProgressDialog(WeakReference(activity), dialog, bar, text)
         dialog.show()
-        val widgets = Widgets(dialog, bar, text, WeakReference(activity))
-        widgets.observeDestroy()
-        widgets
+        progressDialog
     }.getOrElse { error ->
         logger("video export progress dialog failed: ${error.javaClass.simpleName}", null)
         null
     }
 
-    private fun requestCancel(runningSession: ExportSession) {
+    private fun requestCancel() {
         cancelRequested.set(true)
-        runningSession.cancel()
+        runCatching { session?.cancel() }
     }
 
-    private fun updateProgress(widgets: Widgets?, progress: RemuxProgress) {
-        if (widgets == null) return
+    private fun publishProgress(job: Int, publishedPercent: AtomicInteger, progress: RemuxProgress) {
         val total = progress.totalBytes
         if (total <= 0L) return
         val percent = ((progress.bytes.coerceIn(0L, total) * 100L) / total).toInt().coerceIn(0, 100)
         // The backend reports every sample; only a changed percentage is worth posting
         // to the main thread, otherwise a long video queues tens of thousands of runnables.
-        if (!widgets.shouldPublish(percent)) return
+        if (publishedPercent.getAndSet(percent) == percent) return
         mainHandler.post {
-            val activity = widgets.activity.get()
-            if (activity == null || activity.isFinishing || activity.isDestroyed) {
-                widgets.release()
-                return@post
-            }
-            if (!widgets.dialog.isShowing) return@post
-            if (cancelRequested.get()) return@post
-            widgets.bar.isIndeterminate = false
-            widgets.bar.progress = percent * (PROGRESS_MAX / 100)
-            widgets.text.text = ExportMessages.progressText(percent)
+            // The monitor drops this when its job ended or a newer job replaced it, so a
+            // late sample cannot reopen a dialog or move the next job backwards. A
+            // reattached dialog renders the current snapshot on attach.
+            monitor.publish(job, ExportProgressSnapshot(ExportStage.TRANSFERRING, percent, cancellable = true))
         }
     }
 
-    private fun finish(widgets: Widgets?, result: ExportResult) {
+    private fun finish(result: ExportResult) {
+        monitor.finish()
+        attachments.clear()
         ExportJobs.end()
-        widgets?.release()
         toast(ExportMessages.resultMessage(result))
+    }
+
+    /** Releases a job that never started, without reporting a result it never produced. */
+    private fun abandon() {
+        session = null
+        monitor.finish()
+        attachments.clear()
+        ExportJobs.end()
+    }
+
+    private fun removeAttachment(dialog: ProgressDialog) {
+        attachments.entries.removeAll { entry -> entry.value === dialog }
     }
 
     private fun acquireWakeLock(): PowerManager.WakeLock? = runCatching {
@@ -198,51 +262,85 @@ internal class ExportJobRunner(
         }
     }
 
-    private inner class Widgets(
-        val dialog: AlertDialog,
-        val bar: ProgressBar,
-        val text: TextView,
-        val activity: WeakReference<Activity>,
-    ) {
-        private val lastPublishedPercent = AtomicInteger(Int.MIN_VALUE)
-        private var callbacks: android.app.Application.ActivityLifecycleCallbacks? = null
+    /**
+     * The visible side of one job. Only the user's cancel action sets the cancel flag;
+     * a stopped or destroyed page just closes the dialog and keeps the job running.
+     */
+    private inner class ProgressDialog(
+        private val activityRef: WeakReference<Activity>,
+        private val dialog: AlertDialog,
+        private val bar: ProgressBar,
+        private val text: TextView,
+    ) : ExportProgressUi {
+        private val closed = AtomicBoolean(false)
+        private var callbacks: Application.ActivityLifecycleCallbacks? = null
 
-        /** True when [percent] differs from the last value posted. */
-        fun shouldPublish(percent: Int): Boolean =
-            lastPublishedPercent.getAndSet(percent) != percent
+        override fun show(snapshot: ExportProgressSnapshot) {
+            render(snapshot)
+            observePageGone()
+        }
 
-        /** Dismisses the dialog if the host destroys the activity instead of the job. */
-        fun observeDestroy() {
-            val application = activity.get()?.application ?: return
-            val listener = object : android.app.Application.ActivityLifecycleCallbacks {
-                override fun onActivityCreated(target: Activity, savedInstanceState: android.os.Bundle?) = Unit
+        override fun update(snapshot: ExportProgressSnapshot) {
+            render(snapshot)
+        }
 
-                override fun onActivityStarted(target: Activity) = Unit
+        private fun render(snapshot: ExportProgressSnapshot) {
+            if (closed.get() || !dialog.isShowing) return
+            runCatching {
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = snapshot.cancellable
+            }
+            val percent = snapshot.percent
+            if (snapshot.stage != ExportStage.TRANSFERRING || percent == null) {
+                bar.isIndeterminate = true
+                text.text = ExportMessages.PROGRESS_WAITING
+                return
+            }
+            bar.isIndeterminate = false
+            bar.progress = percent * (PROGRESS_MAX / 100)
+            text.text = ExportMessages.progressText(percent)
+        }
 
-                override fun onActivityResumed(target: Activity) = Unit
+        /** The user stopped the job; the result still arrives through [finish]. */
+        fun cancelFromUser() {
+            requestCancel()
+            monitor.detach(this)
+            close()
+        }
 
-                override fun onActivityPaused(target: Activity) = Unit
+        override fun close() {
+            if (!closed.compareAndSet(false, true)) return
+            // Drop the page's entry before dismissing so a later attach cannot reuse a
+            // closed dialog.
+            removeAttachment(this)
+            callbacks?.let { listener ->
+                callbacks = null
+                runCatching { activityRef.get()?.application?.unregisterActivityLifecycleCallbacks(listener) }
+            }
+            runCatching { if (dialog.isShowing) dialog.dismiss() }
+        }
 
-                override fun onActivityStopped(target: Activity) = Unit
+        /**
+         * Drops the dialog when its page stops or is destroyed; never cancels the job.
+         *
+         * Stopping, not only destroying, is the trigger because the host tears down the
+         * page's windows before `onActivityDestroyed` is dispatched: dismissing there
+         * leaves the dialog window behind and makes the host log a leaked window.
+         */
+        private fun observePageGone() {
+            if (callbacks != null) return
+            val application = activityRef.get()?.application ?: return
+            val listener = object : PageLifecycleCallbacks() {
+                override fun onActivityStopped(activity: Activity) {
+                    if (activity === activityRef.get()) detach(activity)
+                }
 
-                override fun onActivitySaveInstanceState(target: Activity, outState: android.os.Bundle) = Unit
-
-                override fun onActivityDestroyed(target: Activity) {
-                    if (target === activity.get()) {
-                        release()
-                    }
+                override fun onActivityDestroyed(activity: Activity) {
+                    if (activity === activityRef.get()) detach(activity)
                 }
             }
             callbacks = listener
-            application.registerActivityLifecycleCallbacks(listener)
-        }
-
-        fun release() {
-            runCatching { if (dialog.isShowing) dialog.dismiss() }
-            callbacks?.let { listener ->
-                callbacks = null
-                runCatching { activity.get()?.application?.unregisterActivityLifecycleCallbacks(listener) }
-            }
+            runCatching { application.registerActivityLifecycleCallbacks(listener) }
+                .onFailure { callbacks = null }
         }
     }
 

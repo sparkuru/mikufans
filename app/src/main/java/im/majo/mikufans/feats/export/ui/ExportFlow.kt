@@ -41,8 +41,23 @@ internal class ExportFlow(
         saf.prepare(activity)
     }
 
+    /**
+     * Shows the running job's dialog on a page that was resumed or rebuilt.
+     *
+     * @return false when no job is running in this process or the page cannot host it.
+     */
+    fun attachProgress(activity: Activity): Boolean = runner.attach(activity)
+
+    /** Releases the page's dialog; the job keeps running and a later page can attach. */
+    fun detachProgress(activity: Activity) {
+        runner.detach(activity)
+    }
+
     fun showExportMenu(activity: Activity, identity: ExportIdentity) {
         if (ExportJobs.isRunning()) {
+            // The original dialog may belong to a page that was rebuilt. Rebind it here
+            // instead of only refusing the new trigger.
+            if (runner.attach(activity)) return
             toast(ExportMessages.BUSY)
             return
         }
