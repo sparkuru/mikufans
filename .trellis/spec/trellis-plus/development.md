@@ -25,3 +25,14 @@ For a configuration change, inspect the real consumer and ignore rules, preserve
 - The repository currently tracks no GitHub Actions workflow, so CI is not an established validation path. Release builds also need actual signing evidence.
 
 For any new previewable service, first document its own start/stop, readiness, configuration, listener and published addresses, and test it using a project-owned lifecycle. Do not expose ports, rewrite existing configuration, or assume host accessibility without evidence.
+
+## Device validation notes
+
+These are observations from real host testing; re-check them on each device and host version.
+
+- After installing or reinstalling the module APK, the package is in the stopped state. Content providers of a stopped package are not started implicitly, so the host cannot read module settings (`Failed to find provider info for im.majo.mikufans.settings`, `process is bad`) until the module app has been launched once. Launch it once after every reinstall before judging host behavior.
+- Instrumented regression can report `INSTRUMENTATION_RESULT: shortMsg=Process crashed.` after every case has printed `PASS` on devices with third-party task cleaners (for example Thanox). A lifecycle case that calls `finishAndRemoveTask()` lets the cleaner force-stop the module process, which the framework reports as an instrumentation crash. Confirm in logcat (`Force stopping <pkg> ... finished inst`) before treating it as a test failure; never delete a user's cleaner configuration to make the exit code clean.
+- `ACTION_CREATE_DOCUMENT` duplicate names: on Android 15 DocumentsUI silently renames the new document (`name (1).mp4`) and leaves the existing file untouched. Verify with a pre-seeded file and its hash. A result-code/scheme/flag classifier alone cannot prove the target was newly created; a provider that returns an existing document URI would be written to directly.
+- Interactive videos can hide the host's entire top toolbar in the interactive player, so the module entry is unreachable even though other pages work; check whether native toolbar buttons are also absent to distinguish host behavior from an entry injection regression. Restarting the process may not restore it.
+- Observe device state with `adb -s <serial> exec-out screencap -p`, `uiautomator dump`, and `dumpsys`. To capture a Toast reliably, read `dumpsys notification --noredact` immediately after the action instead of relying on a screenshot.
+- Unlock an authorized test phone with `input keyevent KEYCODE_WAKEUP`, a swipe up, `input text <pin>`, `input keyevent KEYCODE_ENTER`, then confirm the focused window before interacting.
