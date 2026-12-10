@@ -1,0 +1,228 @@
+package im.majo.mikufans.feats.export.ui
+
+import android.app.Activity
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import im.majo.mikufans.feats.BaseRoamingHook
+import im.majo.mikufans.feats.RoamingEnv
+import im.majo.mikufans.feats.export.ExportEngine
+import im.majo.mikufans.feats.export.ExportInterruptResult
+import im.majo.mikufans.feats.from
+import im.majo.mikufans.feats.getObjectField
+import im.majo.mikufans.feats.hookAfter
+import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Adds a module-owned export action to the ordinary 3.20.4 details page.
+ *
+ * The entry is installed only after the host builds its own `MenuService`, which
+ * proves both the page type and the availability of the current aid/bvid/cid/title
+ * accessors. The button is inserted next to the host's overflow icon and only opens a
+ * module dialog; it never rewrites the server-driven host menu. Any missing class,
+ * constructor, field or accessor leaves the host untouched.
+ */
+class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val installing: MutableSet<Activity> = Collections.synchronizedSet(
+        Collections.newSetFromMap(WeakHashMap<Activity, Boolean>()),
+    )
+    private val leftoverReported = AtomicBoolean(false)
+
+    /** Per-page service instances so split-screen pages never share an identity. */
+    private val menuServices: MutableMap<Activity, WeakReference<Any>> =
+        Collections.synchronizedMap(WeakHashMap<Activity, WeakReference<Any>>())
+
+    @Volatile
+    private var identityReader: ArchiveIdentity? = null
+
+    @Volatile
+    private var flow: ExportFlow? = null
+
+    override fun startHook() {
+        if (env.packageName != HOST_PACKAGE || env.processName != env.packageName) return
+        if (!isSupportedVersion()) {
+            log("VideoExport skipped: unsupported host version")
+            return
+        }
+        val repositoryType = ARCHIVE_REPOSITORY.from(classLoader)
+        val serviceType = MENU_SERVICE.from(classLoader)
+        if (repositoryType == null || serviceType == null) {
+            log("VideoExport skipped: host classes unavailable")
+            return
+        }
+        val reader = ArchiveIdentity.resolve(repositoryType)
+        if (reader == null) {
+            log("VideoExport skipped: archive accessors unavailable")
+            return
+        }
+        // The host version is pinned, so prefer its single Dagger constructor. If a
+        // future build adds overloads, the widest one is the injection constructor;
+        // the capture below still validates the activity and repository before use.
+        val declared = serviceType.declaredConstructors
+        val constructor = if (declared.size == 1) {
+            declared[0]
+        } else {
+            declared.maxByOrNull { candidate -> candidate.parameterCount }
+        }
+        if (constructor == null) {
+            log("VideoExport skipped: menu service constructor unavailable")
+            return
+        }
+        identityReader = reader
+        flow = ExportFlow(env, mainHandler)
+        runCatching {
+            constructor.isAccessible = true
+            env.hookAfter(constructor) { param ->
+                runCatching { onMenuServiceCreated(param.thisObject) }
+                    .onFailure { error -> log("VideoExport capture failed: ${error.javaClass.simpleName}", null) }
+            }
+        }.onFailure { error ->
+            log("VideoExport skipped: constructor hook failed", error)
+            return
+        }
+        log("startHook: VideoExport, methods=1")
+    }
+
+    private fun isSupportedVersion(): Boolean {
+        val info = runCatching {
+            env.hostContext.packageManager.getPackageInfo(env.packageName, 0)
+        }.getOrNull() ?: return false
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+        return info.versionName == HOST_VERSION_NAME && versionCode == HOST_VERSION_CODE
+    }
+
+    private fun onMenuServiceCreated(instance: Any?) {
+        val service = instance ?: return
+        val reader = identityReader ?: return
+        val activity = service.getObjectField(ACTIVITY_FIELD) as? Activity
+        activity ?: return
+        if (activity.javaClass.name != DETAILS_ACTIVITY) return
+        val repository = service.getObjectField(REPOSITORY_FIELD)
+        repository ?: return
+        if (!reader.accepts(repository)) return
+
+        menuServices[activity] = WeakReference(service)
+        flow?.prepare(activity)
+        installEntry(activity)
+        reportLeftoverState()
+    }
+
+    private fun installEntry(activity: Activity) {
+        if (!installing.add(activity)) return
+        scheduleInstall(activity, 0)
+    }
+
+    private fun scheduleInstall(activity: Activity, attempt: Int) {
+        if (!isActivityAlive(activity)) {
+            installing.remove(activity)
+            return
+        }
+        val decor = activity.window?.decorView
+        if (decor == null) {
+            installing.remove(activity)
+            return
+        }
+        decor.postDelayed({
+            runCatching {
+                if (!isActivityAlive(activity)) {
+                    installing.remove(activity)
+                    return@runCatching
+                }
+                if (addEntryView(activity)) {
+                    installing.remove(activity)
+                } else if (attempt < MAX_INSTALL_ATTEMPTS) {
+                    scheduleInstall(activity, attempt + 1)
+                } else {
+                    installing.remove(activity)
+                    log("VideoExport entry not found in toolbar")
+                }
+            }.onFailure { error ->
+                installing.remove(activity)
+                log("VideoExport entry injection failed: ${error.javaClass.simpleName}", null)
+            }
+        }, if (attempt == 0) 0L else INSTALL_RETRY_MS)
+    }
+
+    private fun addEntryView(activity: Activity): Boolean {
+        val root = activity.window?.decorView ?: return false
+        if (root.findViewWithTag<View>(EXPORT_ENTRY_TAG) != null) return true
+        val overflowId = root.resources.getIdentifier(OVERFLOW_ID_NAME, "id", activity.packageName)
+        if (overflowId == 0) return false
+        val overflow = root.findViewById<View>(overflowId)
+        overflow ?: return false
+        val parent = overflow.parent as? ViewGroup ?: return false
+        if (parent.findViewWithTag<View>(EXPORT_ENTRY_TAG) != null) return true
+
+        val view = buildExportEntryView(activity, env) { openExportMenu(activity) }
+        view ?: return false
+        val size = dp(activity, ENTRY_SIZE_DP)
+        val index = parent.indexOfChild(overflow) + 1
+        parent.addView(view, index, ViewGroup.LayoutParams(size, size))
+        return true
+    }
+
+    private fun openExportMenu(activity: Activity) {
+        if (!isActivityAlive(activity)) return
+        if (ExportJobs.isRunning()) {
+            toast(ExportMessages.BUSY)
+            return
+        }
+        val service = menuServices[activity]?.get()
+        val identity = service?.let { current -> identityReader?.read(current) }
+        if (identity == null) {
+            toast(ExportMessages.IDENTITY_UNAVAILABLE)
+            return
+        }
+        flow?.showExportMenu(activity, identity)
+    }
+
+    /**
+     * A record can only be stale when no job runs in this process. Closing it before
+     * the user starts another export keeps the single slot usable after a killed host.
+     */
+    private fun reportLeftoverState() {
+        if (!leftoverReported.compareAndSet(false, true)) return
+        if (ExportJobs.isRunning()) return
+        Thread({
+            val result = runCatching {
+                ExportEngine.stateStore(env.hostContext).markInterrupted(System.currentTimeMillis())
+            }.getOrDefault(ExportInterruptResult.FAILED)
+            if (result == ExportInterruptResult.MARKED || result == ExportInterruptResult.CLEARED) {
+                toast(ExportMessages.LAST_UNFINISHED)
+            }
+        }, "mikufans-export-recovery").start()
+    }
+
+    private fun toast(message: String) {
+        mainHandler.post {
+            runCatching { Toast.makeText(env.hostContext, message, Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private companion object {
+        const val HOST_PACKAGE = "com.bilibili.app.in"
+        const val HOST_VERSION_NAME = "3.20.4"
+        const val HOST_VERSION_CODE = 8_230_800L
+        const val MENU_SERVICE = "com.bilibili.ship.theseus.united.page.toolbar.MenuService"
+        const val ARCHIVE_REPOSITORY = "com.bilibili.ship.theseus.united.page.view.a"
+        const val DETAILS_ACTIVITY = "com.bilibili.ship.theseus.detail.UnitedBizDetailsActivity"
+        const val ACTIVITY_FIELD = "b"
+        const val REPOSITORY_FIELD = "d"
+        const val OVERFLOW_ID_NAME = "toolbar_action_overflow"
+        const val ENTRY_SIZE_DP = 48
+        const val MAX_INSTALL_ATTEMPTS = 40
+        const val INSTALL_RETRY_MS = 150L
+    }
+}

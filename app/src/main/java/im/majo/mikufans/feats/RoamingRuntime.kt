@@ -32,6 +32,7 @@ import im.majo.mikufans.feats.hook.VideoCommentHook
 import im.majo.mikufans.feats.hook.CommentPictureHook
 import im.majo.mikufans.feats.hook.VideoDetailBannerAdHook
 import im.majo.mikufans.feats.hook.MineProfileHook
+import im.majo.mikufans.feats.export.ui.VideoExportHook
 import io.github.libxposed.api.XposedInterface
 
 object RoamingRuntime {
@@ -102,6 +103,7 @@ object RoamingRuntime {
                 ::VideoCommentHook,
                 ::CommentPictureHook,
                 ::MineProfileHook,
+                ::VideoExportHook,
             )
             ProcessScope.UNSUPPORTED -> emptyList()
         }

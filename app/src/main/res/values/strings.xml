@@ -203,6 +203,10 @@
     <string name="free_copy_title">自由复制</string>
     <string name="free_copy_original_button">复制原始内容</string>
 
+    <!-- 视频导出 -->
+    <string name="video_export_entry_description">导出视频</string>
+    <string name="video_export_entry_text">导出</string>
+
     <string name="section_comment_purify">视频评论区</string>
     <string name="comment_disable_title">完全隐藏评论区</string>
     <string name="comment_disable_summary">从视频详情页移除评论区标签。</string>
