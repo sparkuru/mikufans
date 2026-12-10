@@ -1,0 +1,33 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:1:1-6:12
+INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:1:1-6:12
+INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:1:1-6:12
+INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:1:1-6:12
+	package
+		INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml
+	android:versionName
+		INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml
+	android:versionCode
+		INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:1:11-69
+application
+ADDED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:2:5-5:45
+INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:2:5-5:45
+	android:extractNativeLibs
+		INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml
+	android:label
+		ADDED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:5:9-42
+	android:hasCode
+		ADDED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:4:9-31
+	android:allowBackup
+		ADDED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:3:9-36
+uses-sdk
+INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml
+INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml

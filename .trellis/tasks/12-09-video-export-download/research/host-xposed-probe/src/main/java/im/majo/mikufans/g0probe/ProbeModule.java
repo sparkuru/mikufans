@@ -110,6 +110,7 @@ public final class ProbeModule extends XposedModule {
             }
             lifecycle("target_ready");
             installReplyHook(application.getClassLoader());
+            installActivityHooks(application.getClassLoader());
             boolean scheduled = new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 try {
                     Thread thread = new Thread(() -> CacheProbe.check(application), "g0-cache-probe");
@@ -156,6 +157,46 @@ public final class ProbeModule extends XposedModule {
             lifecycle("reply_hook_installed");
         } catch (Throwable ignored) {
             lifecycle("reply_hook_unavailable");
+        }
+    }
+
+    private void installActivityHooks(ClassLoader loader) {
+        try {
+            Method onResume = android.app.Activity.class.getDeclaredMethod("onResume");
+            onResume.setAccessible(true);
+            hook(onResume).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        try {
+                            Object receiver = chain.getThisObject();
+                            if (receiver instanceof android.app.Activity) {
+                                OutputProbe.onTargetResumed((android.app.Activity) receiver);
+                            }
+                        } catch (Throwable ignored) {
+                            lifecycle("resume_probe_failed");
+                        }
+                        return result;
+                    });
+            Method onResult = android.app.Activity.class.getDeclaredMethod(
+                    "onActivityResult", int.class, int.class, android.content.Intent.class);
+            onResult.setAccessible(true);
+            hook(onResult).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH)
+                    .intercept(chain -> {
+                        try {
+                            Object receiver = chain.getThisObject();
+                            if (receiver instanceof android.app.Activity) {
+                                OutputProbe.onResult((android.app.Activity) receiver,
+                                        (Integer) chain.getArg(0), (Integer) chain.getArg(1),
+                                        (android.content.Intent) chain.getArg(2));
+                            }
+                        } catch (Throwable ignored) {
+                            lifecycle("result_probe_failed");
+                        }
+                        return chain.proceed();
+                    });
+            lifecycle("activity_hooks_installed");
+        } catch (Throwable ignored) {
+            lifecycle("activity_hooks_unavailable");
         }
     }
 

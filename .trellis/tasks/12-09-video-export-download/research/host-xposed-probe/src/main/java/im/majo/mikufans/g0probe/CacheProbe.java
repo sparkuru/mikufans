@@ -16,6 +16,7 @@ import java.io.FileInputStream;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** Only the single public P1 cache created for this investigation is eligible. */
@@ -30,8 +31,13 @@ final class CacheProbe {
     private static final int MAX_JSON_CHARS = 256 * 1024;
     private static final int MAX_ENTRIES = 128;
     private static final int MAX_DEPTH = 4;
+    private static volatile List<File> lastTracks = Collections.emptyList();
 
     private CacheProbe() {}
+
+    static List<File> lastTracks() {
+        return lastTracks;
+    }
 
     static void check(Context context) {
         try {
@@ -119,6 +125,7 @@ final class CacheProbe {
             }
         }
         if (!audio || !video) throw new Skip("cache_media_shape_rejected");
+        lastTracks = Collections.unmodifiableList(new ArrayList<>(tracks));
         ProbeModule.state("cache_verified part=1 tracks=2 bytes=29359894 digest_matches_twice=true");
     }
 

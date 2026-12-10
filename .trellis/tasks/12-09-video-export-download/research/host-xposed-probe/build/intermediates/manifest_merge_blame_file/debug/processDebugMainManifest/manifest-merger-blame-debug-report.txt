@@ -1,0 +1,26 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="im.majo.mikufans.g0probe"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+7-->INJECTED
+8        android:minSdkVersion="26"
+8-->INJECTED
+9        android:targetSdkVersion="37" />
+9-->INJECTED
+10
+11    <application
+11-->/app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:2:5-5:45
+12        android:allowBackup="false"
+12-->/app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:3:9-36
+13        android:debuggable="true"
+14        android:extractNativeLibs="false"
+14-->INJECTED
+15        android:hasCode="true"
+15-->/app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:4:9-31
+16        android:label="Mikufans G0 Probe" />
+16-->/app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/src/main/AndroidManifest.xml:5:9-42
+17
+18</manifest>

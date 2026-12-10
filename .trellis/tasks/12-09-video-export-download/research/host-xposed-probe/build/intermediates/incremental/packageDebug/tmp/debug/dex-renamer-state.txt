@@ -1,0 +1,10 @@
+#Thu Dec 10 01:39:45 UTC 2026
+base.0=/app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/build/intermediates/dex/debug/mergeProjectDexDebug/0/classes.dex
+base.1=/app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/build/intermediates/dex/debug/mergeProjectDexDebug/14/classes.dex
+base.2=/app/.trellis/tasks/12-09-video-export-download/research/host-xposed-probe/build/intermediates/global_synthetics_dex/debug/generateDebugGlobalSynthetics/classes.dex
+path.0=0/classes.dex
+path.1=14/classes.dex
+path.2=classes.dex
+renamed.0=classes.dex
+renamed.1=classes2.dex
+renamed.2=classes3.dex
