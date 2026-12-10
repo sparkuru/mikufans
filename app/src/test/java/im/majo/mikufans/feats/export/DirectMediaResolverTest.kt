@@ -43,7 +43,7 @@ class DirectMediaResolverTest {
     }
 
     @Test
-    fun `a part without a captured reply stays usable through the public source`() {
+    fun `a part without a captured reply is not rejected before the picker`() {
         val resolver = resolver(replies = PlaybackReplySource { _, _ -> null })
 
         assertEquals(
@@ -53,12 +53,81 @@ class DirectMediaResolverTest {
     }
 
     @Test
-    fun `a reply for another part is not used for this task`() {
-        val resolver = resolver(replies = PlaybackReplySource { _, _ -> reply(cid = 1L) })
+    fun `a reply for another part is rejected and never used for this task`() {
+        val downloader = FakeDownloader()
+        val fallback = FakeSource(selection(qualityId = 16))
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> reply(cid = 1L) },
+            downloader = downloader,
+            fallback = fallback,
+        )
 
-        // The foreign reply must never supply the tracks; the task falls back to the
-        // public source instead of borrowing another part's media.
-        assertEquals(DirectMediaResolver.Preparation.Ready(null), resolver.prepare(task()))
+        // A mismatched reply is not a missing one: it must neither supply its tracks nor
+        // be treated as a missing reply that lets the public source take over.
+        assertEquals(
+            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.DIRECT_REPLY_MISMATCH),
+            resolver.prepare(task()),
+        )
+        assertEquals(
+            MediaResolution.Failure(ExportErrorCode.DIRECT_REPLY_MISMATCH),
+            resolver.resolve(task()),
+        )
+        assertEquals(0, fallback.obtained)
+        assertTrue(downloader.kinds.isEmpty())
+    }
+
+    @Test
+    fun `a part without a reply is downloaded from the public source`() {
+        val downloader = FakeDownloader()
+        val fallback = FakeSource(selection(qualityId = 16))
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> null },
+            downloader = downloader,
+            fallback = fallback,
+        )
+
+        val resolution = resolver.resolve(task())
+
+        assertTrue(resolution is MediaResolution.Success)
+        assertEquals(16, (resolution as MediaResolution.Success).qualityId)
+        assertEquals(1, fallback.obtained)
+        // No host attempt: the public video and audio are the only requests.
+        assertEquals(listOf("video", "audio"), downloader.kinds)
+        resolver.release()
+    }
+
+    @Test
+    fun `a part without a reply and without a public source stays unavailable`() {
+        val resolver = resolver(replies = PlaybackReplySource { _, _ -> null })
+
+        assertEquals(
+            MediaResolution.Failure(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE),
+            resolver.resolve(task()),
+        )
+        assertTrue(resolver.release())
+    }
+
+    @Test
+    fun `cancellation before the public source never starts a download`() {
+        val downloader = FakeDownloader()
+        val fallback = FakeSource(selection())
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> null },
+            downloader = downloader,
+            fallback = fallback,
+        )
+
+        var cancelled = false
+        try {
+            resolver.resolve(task(), checkCancelled = { true })
+        } catch (expected: MediaCancelledException) {
+            cancelled = true
+        }
+
+        assertTrue(cancelled)
+        assertEquals(0, fallback.obtained)
+        assertTrue(downloader.kinds.isEmpty())
+        assertTrue(resolver.release())
     }
 
     @Test

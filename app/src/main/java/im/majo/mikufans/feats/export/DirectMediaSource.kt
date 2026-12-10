@@ -34,7 +34,10 @@ internal class HostReplyMediaSource(
         val reply = replies.find(task.aid, task.cid)
             ?: return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
         if (reply.aid != task.aid || reply.cid != task.cid) {
-            return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
+            // A reply for another part must never be used, and it is not the same as a
+            // missing reply: it is a hard error rather than a reason to consult the
+            // public source for this task.
+            return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_MISMATCH)
         }
         if (!reply.isOrdinaryUgc) {
             return MediaSelection.Rejected(ExportErrorCode.DIRECT_CONTENT_UNSUPPORTED)

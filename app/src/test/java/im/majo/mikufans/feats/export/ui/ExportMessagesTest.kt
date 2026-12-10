@@ -95,6 +95,9 @@ class ExportMessagesTest {
             ExportMessages.errorMessage(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE).contains("播放"),
         )
         assertTrue(
+            ExportMessages.errorMessage(ExportErrorCode.DIRECT_REPLY_MISMATCH).contains("不一致"),
+        )
+        assertTrue(
             ExportMessages.errorMessage(ExportErrorCode.DIRECT_RESTRICTED).contains("DRM"),
         )
     }

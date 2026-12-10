@@ -86,6 +86,7 @@ internal object ExportMessages {
         ExportErrorCode.OUTPUT_SPACE_INSUFFICIENT -> "导出失败：存储空间不足。"
         ExportErrorCode.OUTPUT_WRITE_FAILED -> "导出失败：写入文件时出错。"
         ExportErrorCode.DIRECT_REPLY_UNAVAILABLE -> "导出失败：还没有获取到当前分 P 的播放信息，请先播放该分 P 再试。"
+        ExportErrorCode.DIRECT_REPLY_MISMATCH -> "导出失败：播放信息与当前分 P 不一致，请重新播放该分 P 再试。"
         ExportErrorCode.DIRECT_CONTENT_UNSUPPORTED -> "导出失败：暂不支持此内容类型。"
         ExportErrorCode.DIRECT_RESTRICTED -> "导出失败：该视频受 DRM 或预览限制，无法下载。"
         ExportErrorCode.DIRECT_ADDRESS_UNAVAILABLE -> "导出失败：没有可用的媒体地址。"

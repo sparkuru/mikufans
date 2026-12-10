@@ -40,6 +40,9 @@ internal enum class ExportErrorCode {
     /** No usable player reply was captured for the selected part. */
     DIRECT_REPLY_UNAVAILABLE,
 
+    /** The captured reply belongs to a different part than the requested one. */
+    DIRECT_REPLY_MISMATCH,
+
     /** The reply is not an ordinary video upload. */
     DIRECT_CONTENT_UNSUPPORTED,
 

@@ -10,10 +10,16 @@ import java.io.File
  * DRM-protected/preview-only, choose one H.264 video and one audio representation, and
  * fetch both into a private cache directory.
  *
+ * A reply is not guaranteed. After a part switch the host may replay a cached playback
+ * response without calling the hooked parser, so a missing reply means "no host source"
+ * rather than a rejection: the anonymous public [PublicPlayurlMediaSource] then carries
+ * the same aid/cid. Any reply that does exist must belong to this part; a mismatched,
+ * non-ordinary or DRM/preview reply is rejected and never reaches the public source.
+ *
  * On a real 3.20.4 device the signed reply addresses were rejected by the CDN, so when a
- * media download fails the resolver retries once through an anonymous public
- * [PublicPlayurlMediaSource]. Cancellation never falls back, a host success never asks the
- * public source, and a failed fallback is reported as a failure, not as success.
+ * media download fails the resolver also retries once through the public source.
+ * Cancellation never falls back, a host success never asks the public source, and a
+ * failed source is reported as a failure, not as success.
  *
  * Nothing about the media is persisted and no address or host name is logged. Both files
  * are deleted by [release]; the session calls it after the muxer finishes so a failed,
@@ -50,9 +56,12 @@ internal class DirectMediaResolver(
     /**
      * Validates identity, content kind and representation choice without networking.
      *
-     * The entry point calls this before opening the document picker so an unavailable or
-     * unsupported part is explained instead of after choosing a file. Only the host reply
-     * is consulted here; the public fallback needs an actual download failure to start.
+     * The entry point calls this before opening the document picker so an unsupported,
+     * restricted or otherwise unusable part is explained instead of after choosing a
+     * file. A missing host reply is not such a case: it yields `Ready(null)` and the
+     * public source is consulted when the job runs, since the host may serve a cached
+     * playback response without calling the hooked resolver. A reply that belongs to a
+     * different part stays a hard rejection.
      */
     fun prepare(task: ExportTask): Preparation {
         if (!task.isValid()) return Preparation.Rejected(ExportErrorCode.TASK_INVALID)
@@ -112,7 +121,14 @@ internal class DirectMediaResolver(
         val fallbackResult = download(fallbackSelection, targetDir, onProgress, checkCancelled)
         when (fallbackResult) {
             is MediaResolution.Success ->
-                logger("direct export public source used after host failure", null)
+                logger(
+                    if (selection != null) {
+                        "direct export public source used after host failure"
+                    } else {
+                        "direct export public source used without a host reply"
+                    },
+                    null,
+                )
 
             is MediaResolution.Failure ->
                 logger("direct export public source failed: ${fallbackResult.code}", null)
