@@ -1,0 +1,200 @@
+package im.majo.mikufans.feats.export
+
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import okio.BufferedSource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * Exercises the download boundary that the resolver relies on: address policy on every
+ * hop, size caps, truncation and cancellation. Every response is produced by an
+ * interceptor, so no network or CDN behaviour is assumed.
+ */
+class HttpMediaDownloaderTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    @Test
+    fun `an address outside the policy is never requested`() {
+        val server = FakeServer { url -> ok(url) }
+        val outcome = downloader(server).fetch(
+            candidate("https://evil.example/v.m4s"),
+            target(),
+        )
+
+        assertEquals(DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_FAILED), outcome)
+        assertTrue(server.requested.isEmpty())
+    }
+
+    @Test
+    fun `a redirect outside the policy is refused after the first hop`() {
+        val server = FakeServer { url ->
+            redirect(url, "https://evil.example/v.m4s")
+        }
+
+        val outcome = downloader(server).fetch(candidate(VIDEO), target())
+
+        assertEquals(DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_FAILED), outcome)
+        assertEquals(listOf(VIDEO), server.requested)
+        assertFalse(target().exists())
+    }
+
+    @Test
+    fun `a whitelisted redirect is followed and its body is written`() {
+        val server = FakeServer { url ->
+            if (url == VIDEO) {
+                redirect(url, "https://b.bilivideo.com/moved.m4s")
+            } else {
+                ok(url, ByteArray(600) { 1 })
+            }
+        }
+
+        val outcome = downloader(server).fetch(candidate(VIDEO), target())
+
+        assertEquals(DownloadOutcome.Ok, outcome)
+        assertEquals(listOf(VIDEO, "https://b.bilivideo.com/moved.m4s"), server.requested)
+        assertEquals(600L, target().length())
+    }
+
+    @Test
+    fun `a declared length above the cap is refused before writing`() {
+        val server = FakeServer { url -> ok(url, fakeBody(declared = 5_000L, data = ByteArray(10))) }
+
+        val outcome = downloader(server, maxBytes = 1_024L).fetch(candidate(VIDEO), target())
+
+        assertEquals(DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_TOO_LARGE), outcome)
+        assertFalse(target().exists())
+    }
+
+    @Test
+    fun `an undeclared body larger than the cap stops at the cap`() {
+        val server = FakeServer { url -> ok(url, fakeBody(declared = -1L, data = ByteArray(4_000) { 7 })) }
+
+        val outcome = downloader(server, maxBytes = 1_024L).fetch(candidate(VIDEO), target())
+
+        assertEquals(DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_TOO_LARGE), outcome)
+        assertFalse(target().exists())
+    }
+
+    @Test
+    fun `a body shorter than its declared length is not reported as success`() {
+        val server = FakeServer { url -> ok(url, fakeBody(declared = 1_000L, data = ByteArray(100) { 3 })) }
+
+        val outcome = downloader(server).fetch(candidate(VIDEO), target())
+
+        assertEquals(DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_FAILED), outcome)
+        assertFalse(target().exists())
+    }
+
+    @Test
+    fun `a backup address is used after the primary fails`() {
+        val backup = "https://b.bilivideo.com/v-backup.m4s"
+        val server = FakeServer { url ->
+            if (url == VIDEO) status(url, 503) else ok(url, ByteArray(256) { 5 })
+        }
+
+        val outcome = downloader(server).fetch(candidate(VIDEO, backup), target())
+
+        assertEquals(DownloadOutcome.Ok, outcome)
+        assertEquals(listOf(VIDEO, backup), server.requested)
+        assertEquals(256L, target().length())
+    }
+
+    @Test
+    fun `cancellation during the read stops the download`() {
+        val server = FakeServer { url -> ok(url, fakeBody(declared = -1L, data = ByteArray(400_000) { 9 })) }
+        val data = target()
+        var cancel = false
+
+        val thrown = runCatching {
+            downloader(server).fetch(candidate(VIDEO), data, { cancel }) { written, _ ->
+                if (written > 0L) cancel = true
+            }
+        }.exceptionOrNull()
+
+        assertTrue("expected a cancel, got $thrown", thrown is MediaCancelledException)
+    }
+
+    private fun HttpMediaDownloader.fetch(
+        candidate: MediaCandidate,
+        target: File,
+        checkCancelled: () -> Boolean = { false },
+        onBytes: (Long, Long) -> Unit = { _, _ -> },
+    ): DownloadOutcome = download(candidate, target, checkCancelled, onBytes)
+
+    private fun downloader(server: Interceptor, maxBytes: Long = 1L shl 20): HttpMediaDownloader {
+        val client = OkHttpClient.Builder().addInterceptor(server).build()
+        return HttpMediaDownloader(client, availableBytes = { Long.MAX_VALUE }, maxBytes = maxBytes)
+    }
+
+    private fun candidate(vararg addresses: String) = MediaCandidate(
+        id = 32,
+        codecid = DashSelection.H264_CODEC_ID,
+        bandwidth = 900_000L,
+        addresses = addresses.toList(),
+    )
+
+    private fun target() = File(temporary.root, "track.m4s")
+
+    private fun ok(url: String, data: ByteArray = ByteArray(512) { 4 }): Response =
+        build(url, 200, data.toResponseBody(MEDIA_TYPE))
+
+    private fun ok(url: String, body: ResponseBody): Response = build(url, 200, body)
+
+    private fun redirect(url: String, location: String): Response =
+        build(url, 302, ByteArray(0).toResponseBody(MEDIA_TYPE), mapOf("Location" to location))
+
+    private fun status(url: String, code: Int): Response =
+        build(url, code, ByteArray(0).toResponseBody(MEDIA_TYPE))
+
+    private fun build(
+        url: String,
+        code: Int,
+        body: ResponseBody,
+        headers: Map<String, String> = emptyMap(),
+    ): Response = Response.Builder()
+        .request(Request.Builder().url(url).build())
+        .protocol(Protocol.HTTP_1_1)
+        .code(code)
+        .message("stub")
+        .apply { headers.forEach { (name, value) -> header(name, value) } }
+        .body(body)
+        .build()
+
+    /** Body whose declared length can disagree with the bytes it actually serves. */
+    private fun fakeBody(declared: Long, data: ByteArray): ResponseBody = object : ResponseBody() {
+        override fun contentType() = MEDIA_TYPE
+
+        override fun contentLength(): Long = declared
+
+        override fun source(): BufferedSource = Buffer().write(data)
+    }
+
+    private class FakeServer(private val handler: (String) -> Response) : Interceptor {
+        val requested = mutableListOf<String>()
+
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val url = chain.request().url.toString()
+            requested += url
+            return handler(url).newBuilder().request(chain.request()).build()
+        }
+    }
+
+    private companion object {
+        const val VIDEO = "https://a.bilivideo.com/v.m4s"
+        val MEDIA_TYPE = "video/mp4".toMediaType()
+    }
+}

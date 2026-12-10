@@ -6,7 +6,9 @@ import android.widget.Toast
 import im.majo.mikufans.feats.RoamingEnv
 import im.majo.mikufans.feats.export.AndroidCacheEntrySource
 import im.majo.mikufans.feats.export.CachedPart
+import im.majo.mikufans.feats.export.DirectMediaResolver
 import im.majo.mikufans.feats.export.ExportEngine
+import im.majo.mikufans.feats.export.ExportErrorCode
 import im.majo.mikufans.feats.export.ExportInterruptResult
 import im.majo.mikufans.feats.export.ExportSource
 import im.majo.mikufans.feats.export.ExportTask
@@ -15,18 +17,23 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * User-facing flow for exporting an existing host cache.
+ * User-facing flow for both export sources.
  *
  * Every step re-reads the immutable [ExportIdentity] captured by the caller; a part
  * switch or another video in the host cannot replace the task's target. The direct
- * download option is present but disabled in this increment.
+ * download validates the captured player reply before asking for a destination, so an
+ * unsupported or restricted part is explained without creating a file.
  */
 internal class ExportFlow(
     private val env: RoamingEnv,
     private val mainHandler: Handler,
 ) {
     private val saf = ExportSaf(env, mainHandler) { message, error -> env.log(message, error) }
-    private val runner = ExportJobRunner(env.hostContext, mainHandler) { message, error -> env.log(message, error) }
+    private val runner = ExportJobRunner(
+        env.hostContext,
+        mainHandler,
+        { message, error -> env.log(message, error) },
+    )
     private val listingRequested = AtomicBoolean(false)
 
     /** Installs the result hook used by the fallback document-picker route. */
@@ -46,7 +53,7 @@ internal class ExportFlow(
                 .setItems(options) { dialog, which ->
                     dialog.dismiss()
                     when (which) {
-                        0 -> toast(ExportMessages.DIRECT_UNAVAILABLE)
+                        0 -> beginDirectDownload(activity, identity)
                         1 -> beginCacheExport(activity, identity)
                     }
                 }
@@ -55,6 +62,106 @@ internal class ExportFlow(
         }.onFailure { error ->
             env.log("video export menu failed: ${error.javaClass.simpleName}", null)
         }
+    }
+
+    private fun beginDirectDownload(activity: Activity, identity: ExportIdentity) {
+        if (ExportJobs.isRunning()) {
+            toast(ExportMessages.BUSY)
+            return
+        }
+        val task = ExportTask(
+            source = ExportSource.DIRECT,
+            bvid = identity.bvid,
+            aid = identity.aid,
+            cid = identity.cid,
+            // The observed repository exposes no part index, so the task keeps the part
+            // unknown instead of claiming to be P1. The reply must still match this cid.
+            page = DIRECT_PAGE_UNKNOWN,
+            partTitle = identity.title,
+            createdAt = System.currentTimeMillis(),
+        )
+        if (!task.isValid()) {
+            toast(ExportMessages.TASK_INVALID)
+            return
+        }
+        val activityRef = WeakReference(activity)
+        Thread({
+            val preparation = try {
+                ExportEngine.directResolver(
+                    context = env.hostContext,
+                    logger = { message, error -> env.log(message, error) },
+                )
+                    .prepare(task)
+            } catch (error: Exception) {
+                env.log("video export direct check failed: ${error.javaClass.simpleName}", null)
+                null
+            }
+            mainHandler.post { showDirectPreparation(activityRef.get(), task, preparation) }
+        }, "mikufans-export-direct").start()
+    }
+
+    private fun showDirectPreparation(
+        activity: Activity?,
+        task: ExportTask,
+        preparation: DirectMediaResolver.Preparation?,
+    ) {
+        if (activity == null || !isActivityAlive(activity)) return
+        when {
+            preparation is DirectMediaResolver.Preparation.Rejected -> {
+                showMessageDialog(activity, ExportMessages.errorMessage(preparation.code))
+            }
+
+            preparation is DirectMediaResolver.Preparation.Ready -> {
+                confirmDirectDownload(activity, task)
+            }
+
+            else -> showMessageDialog(activity, ExportMessages.errorMessage(ExportErrorCode.DOWNLOAD_FAILED))
+        }
+    }
+
+    private fun confirmDirectDownload(activity: Activity, task: ExportTask) {
+        runCatching {
+            hostDialog(activity)
+                .setTitle(ExportMessages.DIALOG_TITLE)
+                .setMessage(ExportMessages.directConfirmMessage())
+                .setPositiveButton(ExportMessages.CONFIRM) { _, _ ->
+                    beginTask(
+                        activity,
+                        task,
+                        ExportMessages.suggestedFileName(task.partTitle, null, task.page),
+                    )
+                }
+                .setNegativeButton(ExportMessages.CANCEL, null)
+                .show()
+        }.onFailure { error ->
+            env.log("video export direct confirm failed: ${error.javaClass.simpleName}", null)
+        }
+    }
+
+    /**
+     * Closes a record left by a killed host, then asks for the output document.
+     * Both sources share this so the recovery notice and the order of steps cannot
+     * drift apart.
+     */
+    private fun beginTask(activity: Activity, task: ExportTask, suggestedName: String) {
+        if (ExportJobs.isRunning()) {
+            toast(ExportMessages.BUSY)
+            return
+        }
+        val activityRef = WeakReference(activity)
+        Thread({
+            val interrupted = runCatching {
+                ExportEngine.stateStore(env.hostContext).markInterrupted(System.currentTimeMillis())
+            }.getOrDefault(ExportInterruptResult.FAILED)
+            mainHandler.post {
+                if (interrupted == ExportInterruptResult.MARKED || interrupted == ExportInterruptResult.CLEARED) {
+                    toast(ExportMessages.LAST_UNFINISHED)
+                }
+                val current = activityRef.get()
+                if (current == null || !isActivityAlive(current)) return@post
+                requestTarget(current, task, suggestedName)
+            }
+        }, "mikufans-export-state").start()
     }
 
     private fun beginCacheExport(activity: Activity, identity: ExportIdentity) {
@@ -133,24 +240,14 @@ internal class ExportFlow(
             toast(ExportMessages.TASK_INVALID)
             return
         }
-        val activityRef = WeakReference(activity)
-        Thread({
-            val interrupted = runCatching {
-                ExportEngine.stateStore(env.hostContext).markInterrupted(System.currentTimeMillis())
-            }.getOrDefault(ExportInterruptResult.FAILED)
-            mainHandler.post {
-                if (interrupted == ExportInterruptResult.MARKED || interrupted == ExportInterruptResult.CLEARED) {
-                    toast(ExportMessages.LAST_UNFINISHED)
-                }
-                val current = activityRef.get()
-                if (current == null || !isActivityAlive(current)) return@post
-                requestTarget(current, identity, part, task)
-            }
-        }, "mikufans-export-state").start()
+        beginTask(
+            activity,
+            task,
+            ExportMessages.suggestedFileName(identity.title, part.partTitle, part.page),
+        )
     }
 
-    private fun requestTarget(activity: Activity, identity: ExportIdentity, part: CachedPart, task: ExportTask) {
-        val suggestedName = ExportMessages.suggestedFileName(identity.title, part.partTitle, part.page)
+    private fun requestTarget(activity: Activity, task: ExportTask, suggestedName: String) {
         val activityRef = WeakReference(activity)
         val requested = saf.request(activity, suggestedName) { uri, outcome ->
             when (outcome) {
@@ -171,5 +268,10 @@ internal class ExportFlow(
         mainHandler.post {
             runCatching { Toast.makeText(env.hostContext, message, Toast.LENGTH_LONG).show() }
         }
+    }
+
+    private companion object {
+        /** No part index is observable for a direct download; see [ExportTask.isValid]. */
+        const val DIRECT_PAGE_UNKNOWN = 0
     }
 }

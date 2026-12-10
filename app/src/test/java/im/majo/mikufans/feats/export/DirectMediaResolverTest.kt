@@ -1,0 +1,395 @@
+package im.majo.mikufans.feats.export
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class DirectMediaResolverTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    @Test
+    fun `a representation rejection logs only the fixed code without any address`() {
+        val logs = mutableListOf<String>()
+        val resolver = DirectMediaResolver(
+            replies = PlaybackReplySource { _, _ ->
+                reply().copy(
+                    videos = listOf(
+                        DashMedia(
+                            id = 120,
+                            codecid = 12,
+                            bandwidth = 9_000_000L,
+                            baseUrl = "https://a.bilivideo.com/v120.m4s?e=secret",
+                            backupUrls = emptyList(),
+                        ),
+                    ),
+                )
+            },
+            downloader = FakeDownloader(),
+            tempRoot = File(temporary.root, "mikufans-export"),
+            logger = { message, _ -> logs += message },
+        )
+
+        assertEquals(
+            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.TRACK_UNSUPPORTED),
+            resolver.prepare(task()),
+        )
+        assertEquals(listOf("direct export rejected: TRACK_UNSUPPORTED"), logs)
+        assertTrue(logs.none { it.contains("http") || it.contains("bilivideo") || it.contains("secret") })
+    }
+
+    @Test
+    fun `a part without a captured reply is reported as unavailable`() {
+        val resolver = resolver(replies = PlaybackReplySource { _, _ -> null })
+
+        assertEquals(
+            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE),
+            resolver.prepare(task()),
+        )
+    }
+
+    @Test
+    fun `a reply for another part is not used for this task`() {
+        val resolver = resolver(replies = PlaybackReplySource { _, _ -> reply(cid = 1L) })
+
+        assertEquals(
+            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE),
+            resolver.prepare(task()),
+        )
+    }
+
+    @Test
+    fun `non video content is rejected`() {
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ ->
+                reply(videoType = "BIZ_TYPE_PGC")
+            },
+        )
+
+        assertEquals(
+            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.DIRECT_CONTENT_UNSUPPORTED),
+            resolver.prepare(task()),
+        )
+    }
+
+    @Test
+    fun `drm protected and preview only replies are rejected`() {
+        assertEquals(
+            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.DIRECT_RESTRICTED),
+            resolver(replies = PlaybackReplySource { _, _ -> reply(drmTechType = 3) }).prepare(task()),
+        )
+        assertEquals(
+            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.DIRECT_RESTRICTED),
+            resolver(replies = PlaybackReplySource { _, _ -> reply(preview = true) }).prepare(task()),
+        )
+    }
+
+    @Test
+    fun `an ordinary part reports the selected quality`() {
+        val preparation = resolver(replies = PlaybackReplySource { _, _ -> reply() }).prepare(task())
+
+        assertTrue(preparation is DirectMediaResolver.Preparation.Ready)
+        assertEquals(32, (preparation as DirectMediaResolver.Preparation.Ready).selection.qualityId)
+    }
+
+    @Test
+    fun `both tracks are downloaded into the task directory and released afterwards`() {
+        val downloader = FakeDownloader()
+        val resolver = resolver(replies = PlaybackReplySource { _, _ -> reply() }, downloader = downloader)
+
+        val resolution = resolver.resolve(task())
+
+        assertTrue(resolution is MediaResolution.Success)
+        val success = resolution as MediaResolution.Success
+        assertEquals("video.m4s", success.video.name)
+        assertEquals("audio.m4s", success.audio.name)
+        assertTrue(success.video.isFile)
+        assertTrue(success.audio.isFile)
+        assertEquals(32, success.qualityId)
+        assertEquals(DashSelection.H264_CODEC_ID, success.codecId)
+        assertEquals(listOf("video", "audio"), downloader.kinds)
+
+        assertTrue(resolver.release())
+        assertFalse(success.video.exists())
+        assertFalse(success.audio.exists())
+        assertFalse(success.video.parentFile!!.exists())
+    }
+
+    @Test
+    fun `a failed track download is reported with its code and can be cleaned up`() {
+        val downloader = FakeDownloader(failOn = "audio", failure = ExportErrorCode.DOWNLOAD_FAILED)
+        val resolver = resolver(replies = PlaybackReplySource { _, _ -> reply() }, downloader = downloader)
+
+        val resolution = resolver.resolve(task())
+
+        assertEquals(MediaResolution.Failure(ExportErrorCode.DOWNLOAD_FAILED), resolution)
+        val directory = File(temporary.root, "mikufans-export/${task().tempKey()}-media")
+        assertTrue(File(directory, "video.m4s").isFile)
+        assertTrue(resolver.release())
+        assertFalse(directory.exists())
+    }
+
+    @Test
+    fun `cancellation surfaces as a cancel exception and leaves a clean state`() {
+        val downloader = FakeDownloader(cancelled = true)
+        val resolver = resolver(replies = PlaybackReplySource { _, _ -> reply() }, downloader = downloader)
+
+        var cancelled = false
+        try {
+            resolver.resolve(task())
+        } catch (expected: MediaCancelledException) {
+            cancelled = true
+        }
+
+        assertTrue(cancelled)
+        assertTrue(resolver.release())
+    }
+
+    @Test
+    fun `a failed host download falls back to the public source`() {
+        val downloader = FakeDownloader(failFirstRequests = 1)
+        val fallback = FakeSource(selection())
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> reply() },
+            downloader = downloader,
+            fallback = fallback,
+        )
+
+        val resolution = resolver.resolve(task())
+
+        assertTrue(resolution is MediaResolution.Success)
+        assertEquals(1, fallback.obtained)
+        assertEquals(32, (resolution as MediaResolution.Success).qualityId)
+        // Host video, then the fallback video and audio.
+        assertEquals(listOf("video", "video", "audio"), downloader.kinds)
+        resolver.release()
+    }
+
+    @Test
+    fun `the successful quality is the fallback representation, not the host offer`() {
+        val downloader = FakeDownloader(failFirstRequests = 1)
+        val fallback = FakeSource(selection(qualityId = 16))
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> reply() },
+            downloader = downloader,
+            fallback = fallback,
+        )
+
+        val resolution = resolver.resolve(task())
+
+        assertTrue(resolution is MediaResolution.Success)
+        val success = resolution as MediaResolution.Success
+        assertEquals(16, success.qualityId)
+        assertEquals(
+            "导出完成：360P（H.264）。",
+            im.majo.mikufans.feats.export.ui.ExportMessages.resultMessage(
+                ExportResult.Success(
+                    ExportStateWrite.PERSISTED,
+                    qualityId = success.qualityId,
+                    codecId = success.codecId,
+                ),
+            ),
+        )
+        resolver.release()
+    }
+
+    @Test
+    fun `a successful host download never asks the public source`() {
+        val fallback = FakeSource(selection())
+        val resolver = resolver(replies = PlaybackReplySource { _, _ -> reply() }, fallback = fallback)
+
+        val resolution = resolver.resolve(task())
+
+        assertTrue(resolution is MediaResolution.Success)
+        assertEquals(0, fallback.obtained)
+        resolver.release()
+    }
+
+    @Test
+    fun `cancellation during the host download does not fall back`() {
+        val fallback = FakeSource(selection())
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> reply() },
+            downloader = FakeDownloader(cancelled = true),
+            fallback = fallback,
+        )
+
+        runCatching { resolver.resolve(task()) }
+
+        assertEquals(0, fallback.obtained)
+        resolver.release()
+    }
+
+    @Test
+    fun `a rejected public source is reported with its fixed code`() {
+        val fallback = FakeSource(MediaSelection.Rejected(ExportErrorCode.PUBLIC_SOURCE_REJECTED))
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> reply() },
+            downloader = FakeDownloader(failFirstRequests = 1),
+            fallback = fallback,
+        )
+
+        assertEquals(
+            MediaResolution.Failure(ExportErrorCode.PUBLIC_SOURCE_REJECTED),
+            resolver.resolve(task()),
+        )
+        assertEquals(1, fallback.obtained)
+        resolver.release()
+    }
+
+    @Test
+    fun `a failed fallback download is not reported as success`() {
+        val fallback = FakeSource(selection())
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> reply() },
+            downloader = FakeDownloader(failFirstRequests = 2),
+            fallback = fallback,
+        )
+
+        assertEquals(MediaResolution.Failure(ExportErrorCode.DOWNLOAD_FAILED), resolver.resolve(task()))
+        assertEquals(1, fallback.obtained)
+        resolver.release()
+    }
+
+    @Test
+    fun `a deletion that cannot be confirmed is reported as a leftover`() {
+        val resolver = resolver(replies = PlaybackReplySource { _, _ -> reply() })
+        val resolution = resolver.resolve(task()) as MediaResolution.Success
+        // Replace the downloaded file with a non-empty directory so delete() fails.
+        assertTrue(resolution.video.delete())
+        assertTrue(resolution.video.mkdirs())
+        assertTrue(File(resolution.video, "blocker").createNewFile())
+
+        assertFalse(resolver.release())
+    }
+
+    @Test
+    fun `progress reports the downloaded bytes of each track`() {
+        val downloader = FakeDownloader(size = 1_000L)
+        val resolver = resolver(replies = PlaybackReplySource { _, _ -> reply() }, downloader = downloader)
+        val reports = mutableListOf<RemuxProgress>()
+
+        resolver.resolve(task(), onProgress = { reports += it })
+
+        assertTrue(reports.size >= 4)
+        assertEquals(1_000L, reports.first().totalBytes)
+        assertEquals(2_000L, reports.last().totalBytes)
+        assertEquals(2_000L, reports.last().bytes)
+        resolver.release()
+    }
+
+    private fun resolver(
+        replies: PlaybackReplySource,
+        downloader: MediaDownloader = FakeDownloader(),
+        fallback: DirectMediaSource? = null,
+    ): DirectMediaResolver = DirectMediaResolver(
+        replies = replies,
+        downloader = downloader,
+        tempRoot = File(temporary.root, "mikufans-export"),
+        fallback = fallback,
+    )
+
+    private fun task() = ExportTask(
+        source = ExportSource.DIRECT,
+        bvid = "BV1MW411H79p",
+        aid = 18_994_029L,
+        cid = 30_988_039L,
+        page = 0,
+        partTitle = "标题",
+        createdAt = 1_000L,
+    )
+
+    private fun selection(qualityId: Int = 32) = MediaSelection.Selected(
+        video = MediaCandidate(
+            id = qualityId,
+            codecid = DashSelection.H264_CODEC_ID,
+            bandwidth = 900_000L,
+            addresses = listOf("https://a.bilivideo.com/public-video.m4s"),
+        ),
+        audio = MediaCandidate(
+            id = 30280,
+            codecid = 0,
+            bandwidth = 192_000L,
+            addresses = listOf("https://a.bilivideo.com/public-audio.m4s"),
+        ),
+        qualityId = qualityId,
+    )
+
+    private fun reply(
+        cid: Long = 30_988_039L,
+        videoType: String = DirectPlaybackReply.BIZ_TYPE_UGC,
+        drmTechType: Int = 0,
+        preview: Boolean = false,
+    ) = DirectPlaybackReply(
+        aid = 18_994_029L,
+        cid = cid,
+        videoType = videoType,
+        drmTechType = drmTechType,
+        preview = preview,
+        quality = 32,
+        videos = listOf(
+            DashMedia(
+                id = 32,
+                codecid = 7,
+                bandwidth = 900_000L,
+                baseUrl = "https://a.bilivideo.com/video.m4s",
+                backupUrls = emptyList(),
+            ),
+        ),
+        audios = listOf(
+            DashMedia(
+                id = 30280,
+                codecid = 0,
+                bandwidth = 192_000L,
+                baseUrl = "https://a.bilivideo.com/audio.m4s",
+                backupUrls = emptyList(),
+            ),
+        ),
+        capturedAt = 1_000L,
+    )
+
+    private class FakeSource(private val selection: MediaSelection) : DirectMediaSource {
+        var obtained = 0
+
+        override fun obtain(task: ExportTask, checkCancelled: () -> Boolean): MediaSelection {
+            obtained++
+            return selection
+        }
+    }
+
+    private class FakeDownloader(
+        private val failOn: String? = null,
+        private val failure: ExportErrorCode = ExportErrorCode.DOWNLOAD_FAILED,
+        private val cancelled: Boolean = false,
+        private val size: Long = 512L,
+        private val failFirstRequests: Int = 0,
+    ) : MediaDownloader {
+        val kinds = mutableListOf<String>()
+        private var requests = 0
+
+        override fun download(
+            candidate: MediaCandidate,
+            target: File,
+            checkCancelled: () -> Boolean,
+            onBytes: (downloaded: Long, expected: Long) -> Unit,
+        ): DownloadOutcome {
+            requests++
+            val kind = if (target.name.startsWith("video")) "video" else "audio"
+            kinds += kind
+            if (cancelled) throw MediaCancelledException()
+            if (requests <= failFirstRequests) return DownloadOutcome.Failed(failure)
+            if (kind == failOn) return DownloadOutcome.Failed(failure)
+            // Two chunks so progress is observable before the file is complete.
+            val chunk = size / 2
+            target.writeBytes(ByteArray(chunk.toInt()) { 1 })
+            onBytes(chunk, size)
+            target.appendBytes(ByteArray((size - chunk).toInt()) { 2 })
+            onBytes(size, size)
+            return DownloadOutcome.Ok
+        }
+    }
+}

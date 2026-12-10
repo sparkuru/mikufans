@@ -82,7 +82,8 @@ internal sealed class RemuxResult {
 }
 
 /**
- * Remuxes two cached `.m4s` tracks into a user-selected descriptor.
+ * Remuxes the two resolved tracks (a host cache entry or a finished download) into a
+ * user-selected descriptor.
  *
  * The descriptor is tried first. When the muxer rejects it, the media is muxed into
  * a private file inside this job's directory and then streamed to the descriptor.

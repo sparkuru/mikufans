@@ -23,8 +23,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Runs one cache export on a background thread and reports its progress.
+ * Runs one export job on a background thread and reports its progress.
  *
+ * Direct downloads resolve and fetch their media inside the same job thread, so the
+ * progress dialog covers downloading and muxing.
  * The job keeps a `PARTIAL_WAKE_LOCK` only for its own duration so locking the screen
  * does not pause the copy. No foreground service or new permission is added: when the
  * host process is killed the persisted record is left for the entry point to close as

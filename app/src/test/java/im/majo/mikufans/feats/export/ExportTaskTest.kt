@@ -76,6 +76,16 @@ class ExportTaskTest {
     }
 
     @Test
+    fun `a direct task may not know the part index`() {
+        val direct = task().copy(source = ExportSource.DIRECT, page = 0, partTitle = "视频标题")
+
+        assertTrue(direct.isValid())
+        assertEquals(direct, ExportTask.decode(direct.encode()))
+        assertFalse(task().copy(source = ExportSource.CACHE, page = 0).isValid())
+        assertNull(ExportTask.decode(direct.encode().replace("page=0", "page=100001")))
+    }
+
+    @Test
     fun `state machine allows only forward transitions`() {
         val preparing = task()
         assertTrue(preparing.canTransitionTo(ExportStatus.WAITING_TARGET))

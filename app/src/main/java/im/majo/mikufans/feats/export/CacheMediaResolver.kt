@@ -22,12 +22,6 @@ internal fun interface TrackClassifier {
     fun mimeOf(file: File): String?
 }
 
-internal sealed class CacheResolution {
-    data class Success(val video: File, val audio: File) : CacheResolution()
-
-    data class Failure(val code: ExportErrorCode) : CacheResolution()
-}
-
 /**
  * Resolves a completed host cache entry for [ExportTask] and validates every path
  * before any media is opened. The database and the cache files are only read.
@@ -36,66 +30,72 @@ internal class CacheMediaResolver(
     private val source: CacheEntrySource,
     private val downloadRoot: File?,
     private val classifier: TrackClassifier,
-) {
-    fun resolve(task: ExportTask): CacheResolution {
-        if (!task.isValid()) return CacheResolution.Failure(ExportErrorCode.TASK_INVALID)
+) : ExportMediaResolver {
+    override val unexpectedFailureCode = ExportErrorCode.CACHE_ACCESS_FAILED
+
+    override fun resolve(
+        task: ExportTask,
+        onProgress: (RemuxProgress) -> Unit,
+        checkCancelled: () -> Boolean,
+    ): MediaResolution {
+        if (!task.isValid()) return MediaResolution.Failure(ExportErrorCode.TASK_INVALID)
         if (task.source != ExportSource.CACHE) {
-            return CacheResolution.Failure(ExportErrorCode.SOURCE_UNSUPPORTED)
+            return MediaResolution.Failure(ExportErrorCode.SOURCE_UNSUPPORTED)
         }
 
         val rows = runCatching { source.query(task.page, task.bvid) }.getOrNull()
-            ?: return CacheResolution.Failure(ExportErrorCode.CACHE_DATABASE_MISSING)
+            ?: return MediaResolution.Failure(ExportErrorCode.CACHE_DATABASE_MISSING)
         if (rows.size != 1) {
-            return CacheResolution.Failure(ExportErrorCode.CACHE_ENTRY_NOT_UNIQUE)
+            return MediaResolution.Failure(ExportErrorCode.CACHE_ENTRY_NOT_UNIQUE)
         }
 
         val row = rows[0]
         val identity = CacheEntryReader.read(row.serializedEntry)
-            ?: return CacheResolution.Failure(ExportErrorCode.CACHE_IDENTITY_MISMATCH)
+            ?: return MediaResolution.Failure(ExportErrorCode.CACHE_IDENTITY_MISMATCH)
         if (identity.bvid != task.bvid ||
             identity.aid != task.aid ||
             identity.cid != task.cid ||
             identity.page != task.page
         ) {
-            return CacheResolution.Failure(ExportErrorCode.CACHE_IDENTITY_MISMATCH)
+            return MediaResolution.Failure(ExportErrorCode.CACHE_IDENTITY_MISMATCH)
         }
         if (!identity.completed) {
-            return CacheResolution.Failure(ExportErrorCode.CACHE_NOT_COMPLETED)
+            return MediaResolution.Failure(ExportErrorCode.CACHE_NOT_COMPLETED)
         }
 
         val root = downloadRoot?.absoluteFile
-            ?: return CacheResolution.Failure(ExportErrorCode.CACHE_PATH_REJECTED)
+            ?: return MediaResolution.Failure(ExportErrorCode.CACHE_PATH_REJECTED)
         val appRoot = root.parentFile
-            ?: return CacheResolution.Failure(ExportErrorCode.CACHE_PATH_REJECTED)
+            ?: return MediaResolution.Failure(ExportErrorCode.CACHE_PATH_REJECTED)
         if (!root.isDirectory || !isStrictlyInsideWithoutLinks(root, appRoot.absoluteFile)) {
-            return CacheResolution.Failure(ExportErrorCode.CACHE_PATH_REJECTED)
+            return MediaResolution.Failure(ExportErrorCode.CACHE_PATH_REJECTED)
         }
 
         val directory = row.entryPath?.let(::parseFileUri)?.absoluteFile
-            ?: return CacheResolution.Failure(ExportErrorCode.CACHE_PATH_REJECTED)
+            ?: return MediaResolution.Failure(ExportErrorCode.CACHE_PATH_REJECTED)
         if (!directory.isDirectory || !isStrictlyInsideWithoutLinks(directory, root)) {
-            return CacheResolution.Failure(ExportErrorCode.CACHE_PATH_REJECTED)
+            return MediaResolution.Failure(ExportErrorCode.CACHE_PATH_REJECTED)
         }
 
         val tracks = mutableListOf<File>()
         val error = collectTracks(directory, directory, 0, intArrayOf(0), tracks)
-        if (error != null) return CacheResolution.Failure(error)
-        if (tracks.size != 2) return CacheResolution.Failure(ExportErrorCode.CACHE_TRACKS_MISSING)
+        if (error != null) return MediaResolution.Failure(error)
+        if (tracks.size != 2) return MediaResolution.Failure(ExportErrorCode.CACHE_TRACKS_MISSING)
 
         var video: File? = null
         var audio: File? = null
         for (track in tracks) {
             val mime = runCatching { classifier.mimeOf(track) }.getOrNull()
-                ?: return CacheResolution.Failure(ExportErrorCode.CACHE_ACCESS_FAILED)
+                ?: return MediaResolution.Failure(ExportErrorCode.CACHE_ACCESS_FAILED)
             when {
                 mime.startsWith("video/") && video == null -> video = track
                 mime.startsWith("audio/") && audio == null -> audio = track
-                else -> return CacheResolution.Failure(ExportErrorCode.CACHE_TRACKS_MISSING)
+                else -> return MediaResolution.Failure(ExportErrorCode.CACHE_TRACKS_MISSING)
             }
         }
-        val videoFile = video ?: return CacheResolution.Failure(ExportErrorCode.CACHE_TRACKS_MISSING)
-        val audioFile = audio ?: return CacheResolution.Failure(ExportErrorCode.CACHE_TRACKS_MISSING)
-        return CacheResolution.Success(videoFile, audioFile)
+        val videoFile = video ?: return MediaResolution.Failure(ExportErrorCode.CACHE_TRACKS_MISSING)
+        val audioFile = audio ?: return MediaResolution.Failure(ExportErrorCode.CACHE_TRACKS_MISSING)
+        return MediaResolution.Success(videoFile, audioFile)
     }
 
     /** @return an error code, or null when the directory contains exactly two tracks. */

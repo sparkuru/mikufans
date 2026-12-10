@@ -27,7 +27,10 @@ class ExportSessionTest {
         }
 
         assertTrue(result is ExportResult.Success)
-        assertEquals(ExportStateWrite.PERSISTED, (result as ExportResult.Success).stateWrite)
+        val success = result as ExportResult.Success
+        assertEquals(ExportStateWrite.PERSISTED, success.stateWrite)
+        assertNull(success.qualityId)
+        assertNull(success.codecId)
         val last = environment.store.loadLastResult()
         assertNotNull(last)
         assertEquals(ExportStatus.DONE, last!!.status)
@@ -119,7 +122,7 @@ class ExportSessionTest {
     }
 
     @Test
-    fun `an invalid task and the unsupported direct source are refused before persistence`() {
+    fun `an invalid task is refused before persistence`() {
         val environment = environment()
 
         val invalid = withOutput(environment) { output ->
@@ -130,17 +133,104 @@ class ExportSessionTest {
             (invalid as ExportResult.Failure).code,
         )
         assertEquals(ExportStateWrite.NOT_ATTEMPTED, invalid.stateWrite)
-
-        val direct = withOutput(environment) { output ->
-            environment.session.run(task().copy(source = ExportSource.DIRECT), output)
-        }
-        assertEquals(
-            ExportErrorCode.SOURCE_UNSUPPORTED,
-            (direct as ExportResult.Failure).code,
-        )
-        assertEquals(ExportStateWrite.NOT_ATTEMPTED, direct.stateWrite)
         assertNull(environment.store.loadInProgress())
         assertNull(environment.store.loadLastResult())
+    }
+
+    @Test
+    fun `a direct task uses its own resolver and persists its fixed failure code`() {
+        val resolver = FakeResolver(MediaResolution.Failure(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE))
+        val environment = environment(resolverOverride = resolver)
+
+        val result = withOutput(environment) { output ->
+            environment.session.run(
+                task().copy(source = ExportSource.DIRECT, page = 0),
+                output,
+            )
+        }
+
+        assertTrue(result is ExportResult.Failure)
+        val failure = result as ExportResult.Failure
+        assertEquals(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE, failure.code)
+        assertEquals(ExportStateWrite.PERSISTED, failure.stateWrite)
+        assertEquals(1, resolver.resolved)
+        assertEquals(1, resolver.released)
+        assertEquals(0, environment.backend.remuxCalls)
+    }
+
+    @Test
+    fun `a resolver that cannot delete its media marks the result with a leftover`() {
+        val appRoot = temporary.newFolder()
+        val video = File(appRoot, "downloaded-video.m4s").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val audio = File(appRoot, "downloaded-audio.m4s").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val resolver = FakeResolver(MediaResolution.Success(video, audio), releaseSucceeds = false)
+        val environment = environment(resolverOverride = resolver)
+
+        val result = withOutput(environment) { output ->
+            environment.session.run(task().copy(source = ExportSource.DIRECT, page = 0), output)
+        }
+
+        assertTrue(result is ExportResult.Success)
+        assertTrue((result as ExportResult.Success).tempFileLeftover)
+        assertEquals(1, environment.backend.remuxCalls)
+        assertEquals(1, resolver.released)
+    }
+
+    @Test
+    fun `the resolver's real quality is carried into a successful result`() {
+        val appRoot = temporary.newFolder()
+        val video = File(appRoot, "downloaded-video.m4s").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val audio = File(appRoot, "downloaded-audio.m4s").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val resolver = FakeResolver(
+            MediaResolution.Success(video, audio, qualityId = 16, codecId = DashSelection.H264_CODEC_ID),
+        )
+        val environment = environment(resolverOverride = resolver)
+
+        val result = withOutput(environment) { output ->
+            environment.session.run(task().copy(source = ExportSource.DIRECT, page = 0), output)
+        }
+
+        assertTrue(result is ExportResult.Success)
+        val success = result as ExportResult.Success
+        assertEquals(16, success.qualityId)
+        assertEquals(DashSelection.H264_CODEC_ID, success.codecId)
+        assertEquals(ExportStateWrite.PERSISTED, success.stateWrite)
+    }
+
+    @Test
+    fun `cancellation while resolving media persists CANCELLED without a partial output`() {
+        val resolver = FakeResolver(cancelled = true)
+        val environment = environment(resolverOverride = resolver)
+
+        val result = withOutput(environment) { output ->
+            environment.session.run(task().copy(source = ExportSource.DIRECT, page = 0), output)
+        }
+
+        assertTrue(result is ExportResult.Cancelled)
+        val cancelled = result as ExportResult.Cancelled
+        assertFalse(cancelled.outputMayBePartial)
+        assertEquals(ExportStateWrite.PERSISTED, cancelled.stateWrite)
+        assertEquals(ExportStatus.CANCELLED, environment.store.loadLastResult()!!.status)
+        assertEquals(0, environment.backend.remuxCalls)
+        assertEquals(1, resolver.released)
+    }
+
+    @Test
+    fun `a resolver that throws is reported with its fixed code and still released`() {
+        val resolver = FakeResolver(throwing = true)
+        val environment = environment(resolverOverride = resolver)
+
+        val result = withOutput(environment) { output ->
+            environment.session.run(task().copy(source = ExportSource.DIRECT, page = 0), output)
+        }
+
+        assertTrue(result is ExportResult.Failure)
+        val failure = result as ExportResult.Failure
+        assertEquals(ExportErrorCode.DOWNLOAD_FAILED, failure.code)
+        assertEquals(ExportStateWrite.PERSISTED, failure.stateWrite)
+        assertFalse(failure.outputMayBePartial)
+        assertEquals(1, resolver.released)
+        assertEquals(0, environment.backend.remuxCalls)
     }
 
     @Test
@@ -233,6 +323,7 @@ class ExportSessionTest {
         source: CacheEntrySource? = null,
         sourceFactory: ((File) -> CacheEntrySource)? = null,
         deleteTempFile: (File) -> Boolean = { it.delete() },
+        resolverOverride: ExportMediaResolver? = null,
     ): Environment {
         val appRoot = temporary.newFolder()
         val root = File(appRoot, "download").apply { mkdirs() }
@@ -256,7 +347,7 @@ class ExportSessionTest {
             },
         )
         val session = ExportSession(
-            resolver = resolver,
+            resolverFactory = { resolverOverride ?: resolver },
             store = store,
             remuxerFactory = { task ->
                 MediaRemuxer(backend, File(appRoot, task.tempKey()), deleteTempFile = deleteTempFile)
@@ -368,6 +459,34 @@ class ExportSessionTest {
             copyCalls++
             if (checkCancelled()) throw RemuxCancelledException()
             return 321L
+        }
+    }
+
+    /** Stand-in for a direct-download or cache resolver with a scripted outcome. */
+    private class FakeResolver(
+        private val outcome: MediaResolution = MediaResolution.Failure(ExportErrorCode.DOWNLOAD_FAILED),
+        private val cancelled: Boolean = false,
+        private val throwing: Boolean = false,
+        private val releaseSucceeds: Boolean = true,
+    ) : ExportMediaResolver {
+        override val unexpectedFailureCode = ExportErrorCode.DOWNLOAD_FAILED
+        var resolved = 0
+        var released = 0
+
+        override fun resolve(
+            task: ExportTask,
+            onProgress: (RemuxProgress) -> Unit,
+            checkCancelled: () -> Boolean,
+        ): MediaResolution {
+            resolved++
+            if (cancelled) throw MediaCancelledException()
+            if (throwing) throw IllegalStateException("scripted resolver failure")
+            return outcome
+        }
+
+        override fun release(): Boolean {
+            released++
+            return releaseSucceeds
         }
     }
 }

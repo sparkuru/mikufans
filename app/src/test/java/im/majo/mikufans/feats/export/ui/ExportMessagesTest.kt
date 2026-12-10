@@ -79,6 +79,62 @@ class ExportMessagesTest {
     }
 
     @Test
+    fun `a direct confirmation never promises a quality tier`() {
+        val message = ExportMessages.directConfirmMessage()
+
+        assertEquals("将下载当前分 P 的 H.264 视频，实际可用画质以来源为准。", message)
+        assertTrue(message.contains("H.264"))
+        assertFalse(message.contains("480P"))
+        assertFalse(message.contains("360P"))
+        assertFalse(Regex("\\d+P").containsMatchIn(message))
+    }
+
+    @Test
+    fun `direct rejection messages explain the cause`() {
+        assertTrue(
+            ExportMessages.errorMessage(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE).contains("播放"),
+        )
+        assertTrue(
+            ExportMessages.errorMessage(ExportErrorCode.DIRECT_RESTRICTED).contains("DRM"),
+        )
+    }
+
+    @Test
+    fun `a direct success reports the quality that was actually downloaded`() {
+        assertEquals(
+            "导出完成：360P（H.264）。",
+            ExportMessages.resultMessage(
+                ExportResult.Success(ExportStateWrite.PERSISTED, qualityId = 16, codecId = 7),
+            ),
+        )
+        assertEquals(
+            "导出完成：480P（H.264）。",
+            ExportMessages.resultMessage(
+                ExportResult.Success(ExportStateWrite.PERSISTED, qualityId = 32, codecId = 7),
+            ),
+        )
+        assertTrue(
+            ExportMessages.resultMessage(
+                ExportResult.Success(ExportStateWrite.PERSISTED, qualityId = 99, codecId = 7),
+            ).contains("画质99（H.264）"),
+        )
+    }
+
+    @Test
+    fun `a cache success makes no quality claim`() {
+        val message = ExportMessages.resultMessage(ExportResult.Success(ExportStateWrite.PERSISTED))
+
+        assertEquals("导出完成。", message)
+        assertFalse(message.contains("P（"))
+    }
+
+    @Test
+    fun `a part label without a page keeps only the title`() {
+        assertEquals("P2 · 标题", ExportMessages.partLabel(2, "标题"))
+        assertEquals("标题", ExportMessages.partLabel(0, "标题"))
+    }
+
+    @Test
     fun `suggested name prefers the part title`() {
         assertEquals("P2 标题.mp4", ExportMessages.suggestedFileName("视频标题", "P2 标题", 2))
     }

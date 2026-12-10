@@ -12,6 +12,7 @@ import im.majo.mikufans.feats.hook.ChronosPromotionHook
 import im.majo.mikufans.feats.hook.DownloadThreadHook
 import im.majo.mikufans.feats.hook.DynamicExternalLinkHook
 import im.majo.mikufans.feats.hook.PaidEmoticonHook
+import im.majo.mikufans.feats.hook.PlaybackReplyHook
 import im.majo.mikufans.feats.hook.RelationWebHook
 import im.majo.mikufans.feats.hook.TelemetryHook
 import im.majo.mikufans.feats.hook.TeenagersModeHook
@@ -104,6 +105,7 @@ object RoamingRuntime {
                 ::CommentPictureHook,
                 ::MineProfileHook,
                 ::VideoExportHook,
+                ::PlaybackReplyHook,
             )
             ProcessScope.UNSUPPORTED -> emptyList()
         }

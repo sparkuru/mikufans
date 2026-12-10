@@ -16,6 +16,9 @@ internal sealed class ExportResult {
     data class Success(
         val stateWrite: ExportStateWrite,
         val tempFileLeftover: Boolean = false,
+        /** Real quality/codec of the exported bytes; `null` for a cache export. */
+        val qualityId: Int? = null,
+        val codecId: Int? = null,
     ) : ExportResult()
 
     data class Cancelled(
@@ -48,18 +51,19 @@ internal class ExportMutex {
 }
 
 /**
- * Runs one cache-export job.
+ * Runs one export job for either source.
  *
  * The job is persisted before any media is resolved. A failed persistence write
- * therefore prevents the export from touching the user's document. The caller owns
- * the output descriptor; this class never closes it.
+ * therefore prevents the export from touching the user's document. The resolver for the
+ * task's source produces the track pair; anything it created is released before the
+ * result is returned. The caller owns the output descriptor; this class never closes it.
  *
  * A record left by a killed process is refused as
  * [ExportErrorCode.TASK_ALREADY_IN_PROGRESS]; deciding whether to mark it
  * interrupted and when to clear it belongs to the user-facing entry point.
  */
 internal class ExportSession(
-    private val resolver: CacheMediaResolver,
+    private val resolverFactory: (ExportTask) -> ExportMediaResolver,
     private val store: ExportStateStore,
     private val remuxerFactory: (ExportTask) -> MediaRemuxer,
     private val mutex: ExportMutex = ExportMutex.process,
@@ -87,12 +91,6 @@ internal class ExportSession(
             if (!task.isValid()) {
                 return ExportResult.Failure(
                     ExportErrorCode.TASK_INVALID,
-                    ExportStateWrite.NOT_ATTEMPTED,
-                )
-            }
-            if (task.source != ExportSource.CACHE) {
-                return ExportResult.Failure(
-                    ExportErrorCode.SOURCE_UNSUPPORTED,
                     ExportStateWrite.NOT_ATTEMPTED,
                 )
             }
@@ -128,17 +126,43 @@ internal class ExportSession(
         output: FileDescriptor?,
         onProgress: (RemuxProgress) -> Unit,
     ): ExportResult {
+        val resolver = resolverFactory(task)
+        var result: ExportResult = ExportResult.Failure(
+            ExportErrorCode.TASK_INVALID,
+            ExportStateWrite.NOT_ATTEMPTED,
+        )
+        try {
+            result = resolveAndRemux(task, output, onProgress, resolver)
+        } finally {
+            // Temporary source media (a direct download) must not survive the job, and a
+            // deletion that could not be confirmed is surfaced on the result.
+            val released = runCatching { resolver.release() }.getOrDefault(false)
+            if (!released) result = result.withTempLeftover()
+        }
+        return result
+    }
+
+    private fun resolveAndRemux(
+        task: ExportTask,
+        output: FileDescriptor?,
+        onProgress: (RemuxProgress) -> Unit,
+        resolver: ExportMediaResolver,
+    ): ExportResult {
         val resolution = try {
-            resolver.resolve(task)
+            resolver.resolve(task, onProgress) {
+                cancelled.get() || Thread.currentThread().isInterrupted
+            }
+        } catch (ignored: MediaCancelledException) {
+            return finishCancelled(outputMayBePartial = false, tempFileLeftover = false)
         } catch (error: Exception) {
             // Only the failure kind is logged: source messages can carry private paths.
-            logger("export cache resolution failed: ${error.javaClass.simpleName}", null)
-            return finishFailure(ExportErrorCode.CACHE_ACCESS_FAILED)
+            logger("export media resolution failed: ${error.javaClass.simpleName}", null)
+            return finishFailure(resolver.unexpectedFailureCode)
         }
-        if (resolution is CacheResolution.Failure) {
+        if (resolution is MediaResolution.Failure) {
             return finishFailure(resolution.code)
         }
-        val source = resolution as CacheResolution.Success
+        val source = resolution as MediaResolution.Success
 
         if (!store.update(ExportStatus.WAITING_TARGET, null, now())) {
             return finishFailure(ExportErrorCode.STORAGE_UNAVAILABLE)
@@ -171,6 +195,8 @@ internal class ExportSession(
                 ExportResult.Success(
                     stateWrite = if (persisted) ExportStateWrite.PERSISTED else ExportStateWrite.FAILED,
                     tempFileLeftover = remuxResult.tempFileLeftover,
+                    qualityId = source.qualityId,
+                    codecId = source.codecId,
                 )
             }
 
@@ -218,4 +244,11 @@ internal class ExportSession(
     }
 
     private fun now(): Long = lastTime.updateAndGet { previous -> maxOf(previous, clock()) }
+}
+
+private fun ExportResult.withTempLeftover(): ExportResult = when (this) {
+    is ExportResult.Success -> copy(tempFileLeftover = true)
+    is ExportResult.Cancelled -> copy(tempFileLeftover = true)
+    is ExportResult.Failure -> copy(tempFileLeftover = true)
+    ExportResult.Busy -> this
 }

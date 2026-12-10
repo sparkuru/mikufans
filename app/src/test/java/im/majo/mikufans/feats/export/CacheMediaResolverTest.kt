@@ -19,8 +19,8 @@ class CacheMediaResolverTest {
 
         val resolution = resolver(fixture.root, source = { _, _ -> fixture.rows }).resolve(task())
 
-        assertTrue(resolution is CacheResolution.Success)
-        val success = resolution as CacheResolution.Success
+        assertTrue(resolution is MediaResolution.Success)
+        val success = resolution as MediaResolution.Success
         assertEquals("video.m4s", success.video.name)
         assertEquals("audio.m4s", success.audio.name)
     }
@@ -40,7 +40,7 @@ class CacheMediaResolverTest {
             },
         ).resolve(task())
 
-        assertTrue(resolution is CacheResolution.Success)
+        assertTrue(resolution is MediaResolution.Success)
         assertEquals(1, queriedPage)
         assertEquals("BV1MW411H79p", queriedBvid)
     }
@@ -191,8 +191,8 @@ class CacheMediaResolverTest {
         assertEquals(code, failure(resolution))
     }
 
-    private fun failure(resolution: CacheResolution): ExportErrorCode =
-        (resolution as CacheResolution.Failure).code
+    private fun failure(resolution: MediaResolution): ExportErrorCode =
+        (resolution as MediaResolution.Failure).code
 
     private fun resolver(
         root: File,
@@ -262,7 +262,7 @@ class CacheMediaResolverTest {
         val rows: List<CacheEntryRow>,
         private val media: TrackMedia,
     ) {
-        fun resolve(): CacheResolution = resolver(
+        fun resolve(): MediaResolution = resolver(
             root,
             source = { _, _ -> rows },
             media = media,

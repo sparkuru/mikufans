@@ -1,14 +1,18 @@
 package im.majo.mikufans.feats.export
 
+import android.annotation.SuppressLint
 import android.content.Context
+import okhttp3.OkHttpClient
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Builds export state and one [ExportSession] for the host process.
  *
  * The entry point uses [stateStore] to close a record left by a killed process
- * before offering a new job; [createSession] owns the resolver, the shared state
- * store and the private temporary directory.
+ * before offering a new job; [createSession] owns the per-source resolver, the shared
+ * state store and the private temporary directory. [directResolver] exposes the same
+ * direct-download source for the pre-flight check before a document is created.
  */
 internal object ExportEngine {
     private const val TEMP_DIRECTORY = "mikufans-export"
@@ -21,22 +25,64 @@ internal object ExportEngine {
         logger: (String, Throwable?) -> Unit = { _, _ -> },
     ): ExportSession {
         val appContext = context.applicationContext ?: context
-        val resolver = CacheMediaResolver(
-            source = AndroidCacheEntrySource(appContext),
-            downloadRoot = appContext.getExternalFilesDir(null)
-                ?.parentFile
-                ?.let { parent -> File(parent, "download") },
-            classifier = AndroidTrackClassifier(),
-        )
-        val store = stateStore(appContext)
         val tempRoot = File(appContext.cacheDir, TEMP_DIRECTORY)
+        val store = stateStore(appContext)
         return ExportSession(
-            resolver = resolver,
+            resolverFactory = { task ->
+                when (task.source) {
+                    ExportSource.CACHE -> cacheResolver(appContext)
+                    ExportSource.DIRECT -> directResolver(appContext, logger)
+                }
+            },
             store = store,
             remuxerFactory = { task ->
                 MediaRemuxer(AndroidRemuxBackend(), File(tempRoot, task.tempKey()))
             },
             logger = logger,
         )
+    }
+
+    /**
+     * Direct-download source for a pre-flight check. The returned instance owns no
+     * resources until [DirectMediaResolver.resolve] runs, so a throw-away instance is safe.
+     *
+     * The free-space value is only a pre-check on the private cache partition, matching
+     * [MediaRemuxer]; the actual write error still decides the outcome.
+     */
+    @SuppressLint("UsableSpace")
+    fun directResolver(
+        context: Context,
+        logger: (String, Throwable?) -> Unit = { _, _ -> },
+    ): DirectMediaResolver {
+        val appContext = context.applicationContext ?: context
+        val tempRoot = File(appContext.cacheDir, TEMP_DIRECTORY)
+        return DirectMediaResolver(
+            replies = DirectPlaybackReplies.process,
+            downloader = HttpMediaDownloader(
+                client = httpClient,
+                // The job directory does not exist yet, so ask the cache partition itself;
+                // a missing path would otherwise report zero free space.
+                availableBytes = { appContext.cacheDir.usableSpace },
+            ),
+            tempRoot = tempRoot,
+            fallback = PublicPlayurlMediaSource(OkHttpPublicPlayurlFetcher(httpClient)),
+            logger = logger,
+        )
+    }
+
+    private fun cacheResolver(appContext: Context): CacheMediaResolver = CacheMediaResolver(
+        source = AndroidCacheEntrySource(appContext),
+        downloadRoot = appContext.getExternalFilesDir(null)
+            ?.parentFile
+            ?.let { parent -> File(parent, "download") },
+        classifier = AndroidTrackClassifier(),
+    )
+
+    private val httpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
     }
 }

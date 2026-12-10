@@ -1,5 +1,6 @@
 package im.majo.mikufans.feats.export.ui
 
+import im.majo.mikufans.feats.export.DashSelection
 import im.majo.mikufans.feats.export.ExportErrorCode
 import im.majo.mikufans.feats.export.ExportResult
 import im.majo.mikufans.feats.export.ExportStateWrite
@@ -18,7 +19,6 @@ internal object ExportMessages {
     const val DIALOG_TITLE = "导出视频"
     const val OPTION_DOWNLOAD_PART = "下载当前分 P"
     const val OPTION_EXPORT_CACHE = "导出已有缓存"
-    const val DIRECT_UNAVAILABLE = "直接下载尚未启用"
     const val CACHE_EMPTY = "没有可导出的缓存"
     const val CACHE_UNREADABLE = "无法读取缓存列表。"
     const val PART_PICKER_TITLE = "选择要导出的分 P"
@@ -37,7 +37,7 @@ internal object ExportMessages {
     const val PROGRESS_TITLE = "正在导出视频"
     const val PROGRESS_WAITING = "正在准备导出…"
 
-    private const val SUCCESS = "导出完成。"
+    private const val SUCCESS = "导出完成"
     private const val PARTIAL_WARNING = "目标文件可能不完整，请检查或删除。"
     private const val TEMP_LEFTOVER = "临时文件可能未清理。"
     private const val STATE_NOT_SAVED = "任务状态未保存，请检查。"
@@ -45,7 +45,25 @@ internal object ExportMessages {
 
     fun progressText(percent: Int): String = "正在导出… ${percent.coerceIn(0, 100)}%"
 
-    fun partLabel(page: Int, partTitle: String): String = "P$page · $partTitle"
+    /** Part label for the cache picker; a direct task has no known part index. */
+    fun partLabel(page: Int, partTitle: String): String = if (page > 0) "P$page · $partTitle" else partTitle
+
+    /**
+     * Confirmation text before a direct download. The host reply's quality is only an
+     * offer: the actual download may fall back to the anonymous public source at a
+     * different quality, so this text promises no tier. The codec is fixed because
+     * selection accepts only H.264.
+     */
+    fun directConfirmMessage(): String =
+        "将下载当前分 P 的 H.264 视频，实际可用画质以来源为准。"
+
+    /** One success sentence naming the representation that was actually written. */
+    fun successMessage(qualityId: Int?, codecId: Int?): String {
+        if (qualityId == null) return "$SUCCESS。"
+        val quality = DashSelection.qualityLabel(qualityId)
+        val codec = codecId?.let(DashSelection::codecLabel)
+        return if (codec == null) "$SUCCESS：$quality。" else "$SUCCESS：$quality（$codec）。"
+    }
 
     /** Maps a persisted failure to a fixed sentence; never includes diagnostics. */
     fun errorMessage(code: ExportErrorCode): String = when (code) {
@@ -67,6 +85,14 @@ internal object ExportMessages {
         ExportErrorCode.OUTPUT_TOO_LARGE -> "导出失败：视频超出大小限制。"
         ExportErrorCode.OUTPUT_SPACE_INSUFFICIENT -> "导出失败：存储空间不足。"
         ExportErrorCode.OUTPUT_WRITE_FAILED -> "导出失败：写入文件时出错。"
+        ExportErrorCode.DIRECT_REPLY_UNAVAILABLE -> "导出失败：还没有获取到当前分 P 的播放信息，请先播放该分 P 再试。"
+        ExportErrorCode.DIRECT_CONTENT_UNSUPPORTED -> "导出失败：暂不支持此内容类型。"
+        ExportErrorCode.DIRECT_RESTRICTED -> "导出失败：该视频受 DRM 或预览限制，无法下载。"
+        ExportErrorCode.DIRECT_ADDRESS_UNAVAILABLE -> "导出失败：没有可用的媒体地址。"
+        ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE -> "导出失败：无法获取视频源，请稍后重试。"
+        ExportErrorCode.PUBLIC_SOURCE_REJECTED -> "导出失败：视频源拒绝了请求。"
+        ExportErrorCode.DOWNLOAD_FAILED -> "导出失败：下载视频时出错。"
+        ExportErrorCode.DOWNLOAD_TOO_LARGE -> "导出失败：下载内容超出大小限制。"
     }
 
     /** One toast sentence for a finished job, including incomplete-output warnings. */
@@ -74,7 +100,7 @@ internal object ExportMessages {
         ExportResult.Busy -> BUSY
 
         is ExportResult.Success -> buildString {
-            append(SUCCESS)
+            append(successMessage(result.qualityId, result.codecId))
             if (result.tempFileLeftover) append(TEMP_LEFTOVER)
             if (result.stateWrite == ExportStateWrite.FAILED) append(STATE_NOT_SAVED)
         }

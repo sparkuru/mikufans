@@ -36,6 +36,27 @@ internal enum class ExportErrorCode {
     OUTPUT_TOO_LARGE,
     OUTPUT_SPACE_INSUFFICIENT,
     OUTPUT_WRITE_FAILED,
+
+    /** No usable player reply was captured for the selected part. */
+    DIRECT_REPLY_UNAVAILABLE,
+
+    /** The reply is not an ordinary video upload. */
+    DIRECT_CONTENT_UNSUPPORTED,
+
+    /** DRM-protected or preview-only content. */
+    DIRECT_RESTRICTED,
+
+    /** The reply has no representation whose address passed the media address policy. */
+    DIRECT_ADDRESS_UNAVAILABLE,
+
+    /** The public playurl fallback could not be reached or returned unusable data. */
+    PUBLIC_SOURCE_UNAVAILABLE,
+
+    /** The public playurl fallback answered with a nonzero result code. */
+    PUBLIC_SOURCE_REJECTED,
+
+    DOWNLOAD_FAILED,
+    DOWNLOAD_TOO_LARGE,
 }
 
 /**
@@ -60,7 +81,10 @@ internal data class ExportTask(
     fun isValid(): Boolean {
         if (!BVID_PATTERN.matches(bvid)) return false
         if (aid <= 0L || cid <= 0L) return false
-        if (page !in 1..MAX_PAGE) return false
+        if (page !in 0..MAX_PAGE) return false
+        // A direct download cannot know the part index from the observed repository, so
+        // page 0 means "unknown part". A cached entry always has a real page number.
+        if (page == 0 && source != ExportSource.DIRECT) return false
         if (createdAt <= 0L || updatedAt < createdAt) return false
         if (!isSafeTitle(partTitle)) return false
         if (status == ExportStatus.FAILED) {
@@ -171,7 +195,7 @@ internal data class ExportTask(
             val bvid = fields["bvid"] ?: return null
             val aid = fields["aid"]?.toPositiveLong() ?: return null
             val cid = fields["cid"]?.toPositiveLong() ?: return null
-            val page = fields["page"]?.toPositiveInt() ?: return null
+            val page = fields["page"]?.toPage() ?: return null
             val title = fields["title"]?.let(::unescape) ?: return null
             val created = fields["created"]?.toPositiveLong() ?: return null
             val updated = fields["updated"]?.toPositiveLong() ?: return null
@@ -255,9 +279,9 @@ internal data class ExportTask(
             return toLongOrNull()?.takeIf { it > 0L }
         }
 
-        private fun String.toPositiveInt(): Int? {
+        private fun String.toPage(): Int? {
             if (!INT_PATTERN.matches(this)) return null
-            return toIntOrNull()?.takeIf { it in 1..MAX_PAGE }
+            return toIntOrNull()?.takeIf { it in 0..MAX_PAGE }
         }
 
         private val LONG_PATTERN = Regex("^[0-9]{1,19}$")
