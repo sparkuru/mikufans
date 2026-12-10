@@ -18,13 +18,14 @@
 
 - mode: guided
 - serial authorization: none
-- current task: none
+- current task: `.trellis/tasks/12-09-video-export-download/` (`in_progress`)
 - next pulse: on a project-relevant request
 
 ## Work and evidence
 
 | Work | State | Readiness and evidence |
 | --- | --- | --- |
+| Video direct download and cache export | in progress | The user approved both built-in paths, ordinary multi-part videos, background execution, and manual retry. On Android 11, an in-host libxposed probe confirmed a real host-process cache read (two tracks, digest matched twice, source hashes unchanged) and player-reply hits for both parts of a public sample; the uncached part plays and its reply exposes 4 DASH video and 3 audio representations with backup addresses. Media-address scheme and domain normalisation, SAF output authorisation, on-device packaging, background behaviour, non-UGC rejection and account-restricted content remain unverified. The host's own P2 cache job was observed running its existing download service in the foreground; this does not prove that service can host an independent export. The module settings Provider's visibility limits only that cross-UID candidate; host-process access is confirmed. The documented feasibility gate remains in force before product code. |
 | Configuration import and export | complete | `.trellis/tasks/archive/2026-12/12-09-import-export-settings/verification.md` records implementation commit `8c68e7b`, 96 JVM tests, 65 Android regression cases, Lint, Android 11 host on/off and interrupted-restore checks, and the user's acceptance of the documented recovery limits. |
 | Bootstrap shared development policy | complete | The task record and evidence are in `.trellis/tasks/archive/2026-11/00-bootstrap-guidelines/`; archive commit `b3931f1f05280d20a3b5ca78ff759b0a46a45aba` contains exactly one Codex trailer. |
 | Original five BBZQ feature items | complete | `.trellis/tasks/archive/2026-12/11-27-impl-bbzq-new-features/verification.md` records integration review commit `d2dff32`, 54 JVM tests, 29 Android regression cases, Lint, debug builds, and Android 11 combination checks. The user accepted the documented limits, including no current-run exact comparison of the dynamic goods URL and reliance on the child records for update and telemetry hook hits. |

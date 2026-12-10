@@ -1,0 +1,29 @@
+{"file": ".trellis/mainline.md", "reason": "Project direction and existing completion evidence."}
+{"file": ".trellis/spec/trellis-plus/index.md", "reason": "Shared policy index and context ownership."}
+{"file": ".trellis/spec/trellis-plus/development-principles.md", "reason": "Scope, compatibility, data, and validation principles."}
+{"file": ".trellis/spec/trellis-plus/android-conventions.md", "reason": "Existing host process, hooks and Android constraints."}
+{"file": ".trellis/spec/trellis-plus/development.md", "reason": "Toolchain and device validation requirements."}
+{"file": ".trellis/spec/trellis-plus/ui-validation.md", "reason": "Native interaction and accessibility planning."}
+{"file": ".trellis/spec/trellis-plus/review-and-archive.md", "reason": "Review and evidence requirements."}
+{"file": ".trellis/spec/trellis-plus/settings-backup.md", "reason": "Existing native picker and file interaction conventions."}
+{"file": ".trellis/spec/trellis-plus/video-skip-assistant.md", "reason": "Observed host player identity and lifecycle constraints."}
+{"file": ".trellis/tasks/12-09-video-export-download/research/initial-investigation.md", "reason": "Initial host, source, and external feasibility evidence."}
+{"file": ".trellis/tasks/12-09-video-export-download/research/interaction-notes.md", "reason": "Native interaction and accessibility research for the two video workflows."}
+{"file": ".trellis/tasks/12-09-video-export-download/research/implementation-constraints.md", "reason": "Host process, media, storage, and per-path feasibility constraints."}
+{"file": ".trellis/tasks/12-09-video-export-download/design.md", "reason": "Proposed native workflow, boundaries, and feasibility gates; review required before start."}
+{"file": ".trellis/spec/guides/index.md", "reason": "Project thinking-guide index for cross-boundary work."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Data and authorization contracts across player, jobs, and storage."}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Search for and safely reuse existing task, UI, and reflection patterns."}
+{"file": ".trellis/tasks/12-09-video-export-download/research/device-baseline.md", "reason": "Read-only test-board and host state before task-specific device experiments."}
+{"file": ".trellis/tasks/12-09-video-export-download/research/direct-source.md", "reason": "目标宿主直接来源与身份候选及尚未通过的实机事实门槛"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/cache-runtime.md", "reason": "实机缓存样本、只读文件校验与仍未通过的 G0 边界"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/direct-runtime.md", "reason": "实机多分 P 类型与身份观察、探针异常和直接来源门槛未通过"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/output-ipc-probe-plan.md", "reason": "模拟跨 UID 媒体、文件选择器和后台验证的边界及限制"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/output-ipc-constraints.md", "reason": "Android 跨 UID、FD 生命周期、前台服务与 SAF 防覆盖约束"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/output-ipc-runtime.md", "reason": "Android 11 锁屏跨 UID 模拟、输出解码和时间戳限制"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/next-steps.md", "reason": "事实门槛未完成、已知设备风险和安全继续点"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/host-process-architecture.md", "reason": "优先宿主进程内取源、SAF 和既有下载服务；限定跨 UID 的适用场景"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/host-xposed-probe-plan.md", "reason": "独立临时 libxposed 宿主内只读探针及回滚边界"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/temporary-host-probe.md", "reason": "Vector 独立临时模块作用域、首次加载和清理证据"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/host-service-lifecycle.md", "reason": "宿主下载服务静态生命周期、通知和已有任务互扰边界"}
+{"file": ".trellis/tasks/12-09-video-export-download/research/host-source-semantics.md", "reason": "宿主播放回复、媒体来源、音轨与权限字段的静态边界"}
