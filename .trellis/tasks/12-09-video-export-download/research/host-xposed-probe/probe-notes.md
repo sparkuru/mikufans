@@ -39,6 +39,14 @@
 
 已知限制：scheme 与主机分类只反映该样本当次回复；视频地址未被判为 https、音频地址未命中 `bilivideo.com` 白名单，说明实现必须做地址规范化与多域名白名单，并需在实现阶段确认实际媒体域名集合，不能把本探针的分类结论当作最终兼容范围。探针在用户授权下完成注入与清理，其后已卸载、作用域撤销，原模块未受影响。
 
+## 输出验证修订（第三版设备结果）
+
+2026-12-10 用同一临时包验证输出路径：hook 宿主 `Activity.onResume`，只在 `UnitedBizDetailsActivity` 首次恢复且已通过缓存校验时以该 Activity 身份发起 `ACTION_CREATE_DOCUMENT`（`video/mp4`，建议名 `mikufans-g0-output.mp4`），再 hook `Activity.onActivityResult` 取结果；工作线程打开文档 `rw` 描述符，用 `MediaExtractor` + `MediaMuxer(FileDescriptor, MUXER_OUTPUT_MPEG_4)` 无转码写入，描述符被拒时回退私有临时文件后流式复制。日志只输出固定状态：`saf_picker_requested`、`saf_result_ok/cancelled/invalid`、`saf_unwritable`、`mux_fd_unsupported`、`mux_done video_samples=… audio_samples=… last_pts_ms=… bytes_bucket=…`、`output_direct_done`／`output_temp_done`、`mux_temp_copy_failed`、`temp_left=1`。
+
+APK SHA-256 `0ccf7af265d97ff495338da52f0c3f743ae4993489e4554a43ffadf4a06453d0`，证书未变。设备结果：`saf_result_ok` → `mux_done video_samples=31729 audio_samples=45555 last_pts_ms=1057716 bytes_bucket=lt40m` → `output_direct_done`，未触发临时回退；产物 29,331,744 字节，主机 `ffprobe` 为 H.264 480×360 / AAC 44.1 kHz 双声道、时长 00:17:37.74，包 DTS 单调、PTS 正常重排，抽帧画面正常，音频平均 −30.7 dB／峰值 −6.0 dB。宿主机目录无临时残留。
+
+限制：hook 框架 `Activity.onResume`／`onActivityResult` 会影响进程内所有 Activity，仅因探针一次性、异常安全而可接受，不可作为产品做法；后台、取消、重名与空间不足场景未测。取证后撤销作用域、禁用并卸载，原模块不受影响；测试输出文件与测试缓存已删除。
+
 ## 有界设备执行和恢复
 
 设备操作由主会话单独执行。先确认正确设备/用户、宿主版本、目标进程与下载空闲、唯一测试缓存与原模块状态，复核临时包在有关用户均不存在，并校验 APK 哈希与签名。原模块的偏好读取或同步可能由宿主重启间接触发，不能保证框架数据库、系统日志或播放历史逐字节不变。
