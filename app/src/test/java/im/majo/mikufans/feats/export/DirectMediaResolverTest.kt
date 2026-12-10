@@ -13,7 +13,7 @@ class DirectMediaResolverTest {
     val temporary = TemporaryFolder()
 
     @Test
-    fun `a representation rejection logs only the fixed code without any address`() {
+    fun `a reply without usable tracks is deferred to later sources without logging an address`() {
         val logs = mutableListOf<String>()
         val resolver = DirectMediaResolver(
             replies = PlaybackReplySource { _, _ ->
@@ -35,10 +35,9 @@ class DirectMediaResolverTest {
         )
 
         assertEquals(
-            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.TRACK_UNSUPPORTED),
+            DirectMediaResolver.Preparation.Ready(null, ExportErrorCode.TRACK_UNSUPPORTED),
             resolver.prepare(task()),
         )
-        assertEquals(listOf("direct export rejected: TRACK_UNSUPPORTED"), logs)
         assertTrue(logs.none { it.contains("http") || it.contains("bilivideo") || it.contains("secret") })
     }
 
@@ -47,7 +46,7 @@ class DirectMediaResolverTest {
         val resolver = resolver(replies = PlaybackReplySource { _, _ -> null })
 
         assertEquals(
-            DirectMediaResolver.Preparation.Ready(null),
+            DirectMediaResolver.Preparation.Ready(null, ExportErrorCode.DIRECT_REPLY_UNAVAILABLE),
             resolver.prepare(task()),
         )
     }
@@ -90,6 +89,7 @@ class DirectMediaResolverTest {
 
         assertTrue(resolution is MediaResolution.Success)
         assertEquals(16, (resolution as MediaResolution.Success).qualityId)
+        assertEquals(MediaOrigin.PUBLIC, resolution.origin)
         assertEquals(1, fallback.obtained)
         // No host attempt: the public video and audio are the only requests.
         assertEquals(listOf("video", "audio"), downloader.kinds)
@@ -179,6 +179,7 @@ class DirectMediaResolverTest {
         assertTrue(success.audio.isFile)
         assertEquals(32, success.qualityId)
         assertEquals(DashSelection.H264_CODEC_ID, success.codecId)
+        assertEquals(MediaOrigin.HOST, success.origin)
         assertEquals(listOf("video", "audio"), downloader.kinds)
 
         assertTrue(resolver.release())
@@ -232,6 +233,7 @@ class DirectMediaResolverTest {
         assertTrue(resolution is MediaResolution.Success)
         assertEquals(1, fallback.obtained)
         assertEquals(32, (resolution as MediaResolution.Success).qualityId)
+        assertEquals(MediaOrigin.PUBLIC, resolution.origin)
         // Host video, then the fallback video and audio.
         assertEquals(listOf("video", "video", "audio"), downloader.kinds)
         resolver.release()
@@ -369,16 +371,208 @@ class DirectMediaResolverTest {
         resolver.release()
     }
 
+    @Test
+    fun `a reply without usable tracks falls through to the public source`() {
+        val fallback = FakeSource(selection(qualityId = 16))
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ ->
+                reply().copy(
+                    videos = listOf(
+                        DashMedia(
+                            id = 120,
+                            codecid = 12,
+                            bandwidth = 9_000_000L,
+                            baseUrl = "https://a.bilivideo.com/v120.m4s",
+                            backupUrls = emptyList(),
+                        ),
+                    ),
+                )
+            },
+            fallback = fallback,
+        )
+
+        val resolution = resolver.resolve(task())
+
+        assertTrue(resolution is MediaResolution.Success)
+        assertEquals(16, (resolution as MediaResolution.Success).qualityId)
+        assertEquals(MediaOrigin.PUBLIC, resolution.origin)
+        assertEquals(1, fallback.obtained)
+        resolver.release()
+    }
+
+    @Test
+    fun `a reply without a usable address falls through to the public source`() {
+        val fallback = FakeSource(selection(qualityId = 16))
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ ->
+                reply().copy(
+                    videos = listOf(
+                        DashMedia(
+                            id = 32,
+                            codecid = DashSelection.H264_CODEC_ID,
+                            bandwidth = 900_000L,
+                            baseUrl = "https://evil.example.org/video.m4s",
+                            backupUrls = emptyList(),
+                        ),
+                    ),
+                )
+            },
+            fallback = fallback,
+        )
+
+        assertEquals(
+            DirectMediaResolver.Preparation.Ready(null, ExportErrorCode.DIRECT_ADDRESS_UNAVAILABLE),
+            resolver.prepare(task()),
+        )
+        assertTrue(resolver.resolve(task()) is MediaResolution.Success)
+        assertEquals(1, fallback.obtained)
+        resolver.release()
+    }
+
+    @Test
+    fun `a failed public source falls back to the matching cached part`() {
+        val cachedVideo = temporary.newFile("cached-video.m4s")
+        val cachedAudio = temporary.newFile("cached-audio.m4s")
+        val fallback = FakeSource(MediaSelection.Rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE))
+        var cacheTask: ExportTask? = null
+        var cacheReleased = 0
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> null },
+            fallback = fallback,
+            cacheSource = { bvid ->
+                assertEquals("BV1MW411H79p", bvid)
+                listOf(
+                    cacheRow(page = 1, cid = 111L),
+                    cacheRow(page = 2, cid = 30_988_039L, aid = 777L, part = "缓存标题"),
+                )
+            },
+            cacheResolverFactory = { task ->
+                cacheTask = task
+                object : ExportMediaResolver {
+                    override val unexpectedFailureCode = ExportErrorCode.CACHE_ACCESS_FAILED
+
+                    override fun resolve(
+                        task: ExportTask,
+                        onProgress: (RemuxProgress) -> Unit,
+                        checkCancelled: () -> Boolean,
+                    ): MediaResolution =
+                        MediaResolution.Success(cachedVideo, cachedAudio, origin = MediaOrigin.CACHE)
+
+                    override fun release(): Boolean {
+                        cacheReleased++
+                        return true
+                    }
+                }
+            },
+        )
+
+        val resolution = resolver.resolve(task())
+
+        assertTrue(resolution is MediaResolution.Success)
+        assertEquals(MediaOrigin.CACHE, (resolution as MediaResolution.Success).origin)
+        val used = cacheTask!!
+        assertEquals(ExportSource.CACHE, used.source)
+        assertEquals(777L, used.aid)
+        assertEquals(2, used.page)
+        assertEquals("缓存标题", used.partTitle)
+        assertEquals(30_988_039L, used.cid)
+        assertEquals("BV1MW411H79p", used.bvid)
+        assertEquals(1, cacheReleased)
+        resolver.release()
+    }
+
+    @Test
+    fun `a cached part with another cid is never used`() {
+        var factoryCalls = 0
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> null },
+            fallback = FakeSource(MediaSelection.Rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE)),
+            cacheSource = { listOf(cacheRow(page = 1, cid = 111L)) },
+            cacheResolverFactory = {
+                factoryCalls++
+                error("a part with another cid must not reach the cache resolver")
+            },
+        )
+
+        assertEquals(
+            MediaResolution.Failure(ExportErrorCode.ALL_SOURCES_UNAVAILABLE),
+            resolver.resolve(task()),
+        )
+        assertEquals(0, factoryCalls)
+        resolver.release()
+    }
+
+    @Test
+    fun `restricted content is rejected before the fallback chain`() {
+        val fallback = FakeSource(selection())
+        var factoryCalls = 0
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> reply(drmTechType = 3) },
+            fallback = fallback,
+            cacheSource = { listOf(cacheRow()) },
+            cacheResolverFactory = {
+                factoryCalls++
+                error("restricted content must not reach the cache resolver")
+            },
+        )
+
+        assertEquals(
+            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.DIRECT_RESTRICTED),
+            resolver.prepare(task()),
+        )
+        assertEquals(
+            MediaResolution.Failure(ExportErrorCode.DIRECT_RESTRICTED),
+            resolver.resolve(task()),
+        )
+        assertEquals(0, fallback.obtained)
+        assertEquals(0, factoryCalls)
+    }
+
+    @Test
+    fun `exhausting every source reports the cache first retry code`() {
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> null },
+            fallback = FakeSource(MediaSelection.Rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE)),
+            cacheSource = { emptyList() },
+            cacheResolverFactory = { error("no matching cache entry exists") },
+        )
+
+        assertEquals(
+            MediaResolution.Failure(ExportErrorCode.ALL_SOURCES_UNAVAILABLE),
+            resolver.resolve(task()),
+        )
+        resolver.release()
+    }
+
     private fun resolver(
         replies: PlaybackReplySource,
         downloader: MediaDownloader = FakeDownloader(),
         fallback: DirectMediaSource? = null,
+        cacheSource: CachePartSource? = null,
+        cacheResolverFactory: ((ExportTask) -> ExportMediaResolver)? = null,
     ): DirectMediaResolver = DirectMediaResolver(
         replies = replies,
         downloader = downloader,
         tempRoot = File(temporary.root, "mikufans-export"),
         fallback = fallback,
+        cacheSource = cacheSource,
+        cacheResolverFactory = cacheResolverFactory,
     )
+
+    private fun cacheRow(
+        cid: Long = 30_988_039L,
+        aid: Long = 18_994_029L,
+        page: Int = 1,
+        part: String? = null,
+    ): CacheEntryRow {
+        val partField = part?.let { "\"part\":${quote(it)}," } ?: ""
+        val inner = """{"avid":$aid,"bvid":"BV1MW411H79p","is_completed":true,""" +
+            """"page_data":{$partField"cid":$cid,"page":$page}}"""
+        return CacheEntryRow("""{"json_str":${quote(inner)}}""", "file:///ignored")
+    }
+
+    private fun quote(value: String): String =
+        "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
     private fun task() = ExportTask(
         source = ExportSource.DIRECT,

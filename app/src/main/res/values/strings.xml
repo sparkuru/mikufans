@@ -24,6 +24,8 @@
     <string name="unlock_video_features_summary">解锁部分试看限制与会员画质。\n注意：请勿在试用次数耗尽后使用。</string>
     <string name="custom_download_thread_title">自定义下载线程</string>
     <string name="custom_download_thread_summary">开启后在下载设置中启用独立的自定义线程数选项。</string>
+    <string name="video_export_enabled_title">视频导出</string>
+    <string name="video_export_enabled_summary">在播放页工具栏显示导出入口；关闭后入口与后台导出都不出现，修改后重启哔哩哔哩生效。</string>
     <string name="custom_download_concurrency_title">自定义同时缓存数</string>
     <string name="custom_download_concurrency_summary">当前值：%1$d。点击调整自定义模式下的并发缓存数量。</string>
     <string name="custom_download_concurrency_dialog_title">自定义同时缓存数</string>
@@ -119,6 +121,7 @@
     <string name="startup_block_update_title">屏蔽应用内更新检查</string>
     <string name="startup_block_update_summary">屏蔽国际版 3.20.4 的自动、手动更新检查及强制更新提示；需 Android 8.0 及以上，修改后重启哔哩哔哩。</string>
     <string name="settings_sync_unconfirmed">设置同步未确认，请检查模块状态后重试。</string>
+    <string name="settings_restart_required">已保存，修改后重启哔哩哔哩生效。</string>
     <string name="privacy_reduce_telemetry_title">减少遥测上报</string>
     <string name="privacy_reduce_telemetry_summary">减少国际版 3.20.4 中部分统计、性能和崩溃上报，不覆盖所有路径；修改后重启哔哩哔哩。</string>
     <string name="startup_block_teenagers_title">关闭青少年模式弹窗</string>

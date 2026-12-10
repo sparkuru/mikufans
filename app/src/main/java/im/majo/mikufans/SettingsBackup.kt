@@ -51,6 +51,7 @@ internal object SettingsBackup {
         ModuleSettings.KEY_CUSTOM_HOME_COMPONENT_HIDE_ENABLED,
         ModuleSettings.KEY_PURIFY_STORY_VIDEO_AD_ENABLED,
         ModuleSettings.KEY_CUSTOM_DOWNLOAD_THREAD_ENABLED,
+        ModuleSettings.KEY_VIDEO_EXPORT_ENABLED,
         ModuleSettings.KEY_SKIP_MINI_GAME_REWARD_AD_ENABLED,
         ModuleSettings.KEY_BLOCK_LIVE_RESERVATION_ENABLED,
         ModuleSettings.KEY_BLOCK_LIVE_ROOM_QOE_POPUP_ENABLED,
@@ -97,6 +98,7 @@ internal object SettingsBackup {
         ModuleSettings.KEY_BLOCK_UPDATE_ENABLED to ModuleSettings.DEFAULT_BLOCK_UPDATE_ENABLED,
         ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED to ModuleSettings.DEFAULT_PAID_EMOTICON_FIX_ENABLED,
         ModuleSettings.KEY_REDUCE_TELEMETRY_ENABLED to ModuleSettings.DEFAULT_REDUCE_TELEMETRY_ENABLED,
+        ModuleSettings.KEY_VIDEO_EXPORT_ENABLED to ModuleSettings.DEFAULT_VIDEO_EXPORT_ENABLED,
     )
 
     fun encode(prefs: SharedPreferences): String {

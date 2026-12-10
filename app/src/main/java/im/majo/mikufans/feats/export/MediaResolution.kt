@@ -2,12 +2,25 @@ package im.majo.mikufans.feats.export
 
 import java.io.File
 
+/** Where the exported track bytes actually came from. */
+internal enum class MediaOrigin {
+    /** The host player reply for this part. */
+    HOST,
+
+    /** The anonymous public playurl source. */
+    PUBLIC,
+
+    /** An existing completed host cache entry. */
+    CACHE,
+}
+
 /**
  * One resolved pair of tracks that [MediaRemuxer] can copy without re-encoding.
  *
  * [qualityId] and [codecId] describe the representation whose bytes were actually
  * downloaded, not the quality a source merely offered. A cache export has no such
- * metadata, so both stay `null` there and the UI shows no quality claim.
+ * metadata, so both stay `null` there and the UI shows no quality claim. [origin]
+ * records which source supplied the media so a fallback is never hidden.
  */
 internal sealed class MediaResolution {
     data class Success(
@@ -15,6 +28,7 @@ internal sealed class MediaResolution {
         val audio: File,
         val qualityId: Int? = null,
         val codecId: Int? = null,
+        val origin: MediaOrigin? = null,
     ) : MediaResolution()
 
     data class Failure(val code: ExportErrorCode) : MediaResolution()

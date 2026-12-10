@@ -11,25 +11,29 @@ import java.io.File
  * fetch both into a private cache directory.
  *
  * A reply is not guaranteed. After a part switch the host may replay a cached playback
- * response without calling the hooked parser, so a missing reply means "no host source"
- * rather than a rejection: the anonymous public [PublicPlayurlMediaSource] then carries
- * the same aid/cid. Any reply that does exist must belong to this part; a mismatched,
- * non-ordinary or DRM/preview reply is rejected and never reaches the public source.
+ * response without calling the hooked parser, and the reply itself may have no usable
+ * track or address. Those source-unavailable cases are not rejections: the resolver
+ * falls back to the anonymous public [PublicPlayurlMediaSource], then to an already
+ * completed host cache entry for the same bvid/cid. A mismatched, non-ordinary or
+ * DRM/preview reply is still a hard rejection and never reaches the later sources.
  *
  * On a real 3.20.4 device the signed reply addresses were rejected by the CDN, so when a
- * media download fails the resolver also retries once through the public source.
- * Cancellation never falls back, a host success never asks the public source, and a
- * failed source is reported as a failure, not as success.
+ * media download fails the resolver also retries once through the public source before
+ * the cache fallback. Cancellation never falls back, a host success never asks the
+ * public source, and a failed source is reported as a failure, not as success.
  *
  * Nothing about the media is persisted and no address or host name is logged. Both files
  * are deleted by [release]; the session calls it after the muxer finishes so a failed,
- * cancelled or completed job does not leave the downloaded tracks behind.
+ * cancelled or completed job does not leave the downloaded tracks behind. A cache
+ * fallback reads the host cache in place and never deletes it.
  */
 internal class DirectMediaResolver(
     private val primary: DirectMediaSource,
     private val downloader: MediaDownloader,
     private val tempRoot: File,
     private val fallback: DirectMediaSource? = null,
+    private val cacheSource: CachePartSource? = null,
+    private val cacheResolverFactory: ((ExportTask) -> ExportMediaResolver)? = null,
     private val logger: (String, Throwable?) -> Unit = { _, _ -> },
 ) : ExportMediaResolver {
     constructor(
@@ -37,8 +41,18 @@ internal class DirectMediaResolver(
         downloader: MediaDownloader,
         tempRoot: File,
         fallback: DirectMediaSource? = null,
+        cacheSource: CachePartSource? = null,
+        cacheResolverFactory: ((ExportTask) -> ExportMediaResolver)? = null,
         logger: (String, Throwable?) -> Unit = { _, _ -> },
-    ) : this(HostReplyMediaSource(replies), downloader, tempRoot, fallback, logger)
+    ) : this(
+        HostReplyMediaSource(replies),
+        downloader,
+        tempRoot,
+        fallback,
+        cacheSource,
+        cacheResolverFactory,
+        logger,
+    )
 
     override val unexpectedFailureCode = ExportErrorCode.DOWNLOAD_FAILED
 
@@ -47,8 +61,15 @@ internal class DirectMediaResolver(
 
     /** Result of validating a task before the user is asked for a destination. */
     sealed class Preparation {
-        /** A null selection means the host reply is unavailable; the public source decides. */
-        data class Ready(val selection: MediaSelection.Selected?) : Preparation()
+        /**
+         * A null selection means the host reply could not supply the media; the public
+         * source or an existing cache entry decides. [fallbackReason] keeps the host's
+         * fixed code for the report when no later source succeeds.
+         */
+        data class Ready(
+            val selection: MediaSelection.Selected?,
+            val fallbackReason: ExportErrorCode? = null,
+        ) : Preparation()
 
         data class Rejected(val code: ExportErrorCode) : Preparation()
     }
@@ -58,22 +79,17 @@ internal class DirectMediaResolver(
      *
      * The entry point calls this before opening the document picker so an unsupported,
      * restricted or otherwise unusable part is explained instead of after choosing a
-     * file. A missing host reply is not such a case: it yields `Ready(null)` and the
-     * public source is consulted when the job runs, since the host may serve a cached
-     * playback response without calling the hooked resolver. A reply that belongs to a
-     * different part stays a hard rejection.
+     * file. A host source that cannot carry this part is not such a case: it yields
+     * `Ready(null)` and the public source or the cache is consulted when the job runs.
+     * Content kind, DRM/preview and identity mismatches stay hard rejections.
      */
     fun prepare(task: ExportTask): Preparation {
         if (!task.isValid()) return Preparation.Rejected(ExportErrorCode.TASK_INVALID)
         return when (val selection = primary.obtain(task) { false }) {
             is MediaSelection.Selected -> Preparation.Ready(selection)
             is MediaSelection.Rejected -> {
-                // A missing host reply is not fatal: the host may serve a cached playback
-                // response without calling the hooked resolver, so the public source has
-                // to be able to carry the task on its own. Every other rejection keeps
-                // its fixed code (content kind, DRM/preview, identity).
-                if (selection.code == ExportErrorCode.DIRECT_REPLY_UNAVAILABLE) {
-                    Preparation.Ready(null)
+                if (selection.code in FALLBACK_REASONS) {
+                    Preparation.Ready(null, selection.code)
                 } else {
                     logger("direct export rejected: ${selection.code}", null)
                     Preparation.Rejected(selection.code)
@@ -91,7 +107,9 @@ internal class DirectMediaResolver(
         if (preparation is Preparation.Rejected) {
             return MediaResolution.Failure(preparation.code)
         }
-        val selection = (preparation as Preparation.Ready).selection
+        val ready = preparation as Preparation.Ready
+        val selection = ready.selection
+        var lastFailure: ExportErrorCode? = ready.fallbackReason
         val targetDir = File(tempRoot, task.tempKey() + "-media")
         if (!targetDir.isDirectory && !targetDir.mkdirs() && !targetDir.isDirectory) {
             return MediaResolution.Failure(ExportErrorCode.STORAGE_UNAVAILABLE)
@@ -99,41 +117,115 @@ internal class DirectMediaResolver(
         directory = targetDir
 
         if (selection != null) {
-            val primaryResult = download(selection, targetDir, onProgress, checkCancelled)
-            if (primaryResult is MediaResolution.Success) return primaryResult
-            val primaryFailure = primaryResult as MediaResolution.Failure
-            logger("direct export host source failed: ${primaryFailure.code}", null)
-            if (fallback == null) return primaryFailure
+            when (val primaryResult = download(selection, targetDir, onProgress, checkCancelled, MediaOrigin.HOST)) {
+                is MediaResolution.Success -> return primaryResult
+                is MediaResolution.Failure -> {
+                    lastFailure = primaryResult.code
+                    logger("direct export host source failed: ${primaryResult.code}", null)
+                }
+            }
         }
         if (checkCancelled()) throw MediaCancelledException()
 
-        val fallbackSource = fallback ?: return MediaResolution.Failure(
-            ExportErrorCode.DIRECT_REPLY_UNAVAILABLE,
-        )
-        val fallbackSelection = when (val obtained = fallbackSource.obtain(task, checkCancelled)) {
-            is MediaSelection.Selected -> obtained
-            is MediaSelection.Rejected -> {
-                logger("direct export public source rejected: ${obtained.code}", null)
-                return MediaResolution.Failure(obtained.code)
+        if (fallback != null) {
+            val fallbackSelection = when (val obtained = fallback.obtain(task, checkCancelled)) {
+                is MediaSelection.Selected -> obtained
+                is MediaSelection.Rejected -> {
+                    lastFailure = obtained.code
+                    logger("direct export public source rejected: ${obtained.code}", null)
+                    null
+                }
+            }
+            if (fallbackSelection != null) {
+                deleteTracks(targetDir)
+                when (
+                    val fallbackResult = download(
+                        fallbackSelection,
+                        targetDir,
+                        onProgress,
+                        checkCancelled,
+                        MediaOrigin.PUBLIC,
+                    )
+                ) {
+                    is MediaResolution.Success -> {
+                        logger(
+                            if (selection != null) {
+                                "direct export public source used after host failure"
+                            } else {
+                                "direct export public source used without a host reply"
+                            },
+                            null,
+                        )
+                        return fallbackResult
+                    }
+
+                    is MediaResolution.Failure -> {
+                        lastFailure = fallbackResult.code
+                        logger("direct export public source failed: ${fallbackResult.code}", null)
+                    }
+                }
             }
         }
-        deleteTracks(targetDir)
-        val fallbackResult = download(fallbackSelection, targetDir, onProgress, checkCancelled)
-        when (fallbackResult) {
-            is MediaResolution.Success ->
-                logger(
-                    if (selection != null) {
-                        "direct export public source used after host failure"
-                    } else {
-                        "direct export public source used without a host reply"
-                    },
-                    null,
-                )
+        if (checkCancelled()) throw MediaCancelledException()
 
-            is MediaResolution.Failure ->
-                logger("direct export public source failed: ${fallbackResult.code}", null)
+        when (val cacheResult = resolveFromCache(task, onProgress, checkCancelled)) {
+            is MediaResolution.Success -> return cacheResult
+            is MediaResolution.Failure -> {
+                lastFailure = cacheResult.code
+                logger("direct export cache fallback failed: ${cacheResult.code}", null)
+            }
+
+            null -> Unit
         }
-        return fallbackResult
+
+        val cacheFallbackConfigured = cacheSource != null && cacheResolverFactory != null
+        return MediaResolution.Failure(
+            if (cacheFallbackConfigured) {
+                ExportErrorCode.ALL_SOURCES_UNAVAILABLE
+            } else {
+                lastFailure ?: ExportErrorCode.DIRECT_REPLY_UNAVAILABLE
+            },
+        )
+    }
+
+    /**
+     * Last-resort source: an already completed cache entry for the same video and part.
+     *
+     * Only the immutable bvid/cid from the task are matched. The aid, page and title of
+     * the cache task come from the cache entry itself so the cache resolver validates
+     * exactly the identity it will read; the direct task's unknown page is never copied
+     * into it.
+     */
+    private fun resolveFromCache(
+        task: ExportTask,
+        onProgress: (RemuxProgress) -> Unit,
+        checkCancelled: () -> Boolean,
+    ): MediaResolution? {
+        val source = cacheSource ?: return null
+        val factory = cacheResolverFactory ?: return null
+        val rows = runCatching { source.list(task.bvid) }.getOrNull()
+            ?: return MediaResolution.Failure(ExportErrorCode.CACHE_DATABASE_MISSING)
+        val part = parseCachedParts(rows, task.bvid).firstOrNull { it.cid == task.cid }
+            ?: run {
+                logger("direct export cache fallback: no completed part for this cid", null)
+                return null
+            }
+        val cacheTask = ExportTask(
+            source = ExportSource.CACHE,
+            bvid = task.bvid,
+            aid = part.aid,
+            cid = part.cid,
+            page = part.page,
+            partTitle = part.partTitle,
+            createdAt = task.createdAt,
+        )
+        if (!cacheTask.isValid()) return null
+        val resolver = runCatching { factory(cacheTask) }.getOrNull() ?: return null
+        return try {
+            resolver.resolve(cacheTask, onProgress, checkCancelled)
+        } finally {
+            runCatching { resolver.release() }
+        }
     }
 
     private fun download(
@@ -141,6 +233,7 @@ internal class DirectMediaResolver(
         targetDir: File,
         onProgress: (RemuxProgress) -> Unit,
         checkCancelled: () -> Boolean,
+        origin: MediaOrigin,
     ): MediaResolution {
         val videoFile = File(targetDir, VIDEO_NAME)
         val audioFile = File(targetDir, AUDIO_NAME)
@@ -177,6 +270,7 @@ internal class DirectMediaResolver(
             // offered 480P but was replaced by a 360P public fallback reports 360P.
             qualityId = selection.qualityId,
             codecId = selection.video.codecid,
+            origin = origin,
         )
     }
 
@@ -219,5 +313,12 @@ internal class DirectMediaResolver(
         const val AUDIO_NAME = "audio.m4s"
 
         val TRACK_NAMES = listOf(VIDEO_NAME, AUDIO_NAME)
+
+        /** Host rejections that the public source or an existing cache may still satisfy. */
+        val FALLBACK_REASONS = setOf(
+            ExportErrorCode.DIRECT_REPLY_UNAVAILABLE,
+            ExportErrorCode.TRACK_UNSUPPORTED,
+            ExportErrorCode.DIRECT_ADDRESS_UNAVAILABLE,
+        )
     }
 }

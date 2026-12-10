@@ -198,6 +198,24 @@ class ExportSessionTest {
     }
 
     @Test
+    fun `the resolver's media origin is carried into a successful result`() {
+        val appRoot = temporary.newFolder()
+        val video = File(appRoot, "cached-video.m4s").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val audio = File(appRoot, "cached-audio.m4s").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        val resolver = FakeResolver(
+            MediaResolution.Success(video, audio, origin = MediaOrigin.CACHE),
+        )
+        val environment = environment(resolverOverride = resolver)
+
+        val result = withOutput(environment) { output ->
+            environment.session.run(task().copy(source = ExportSource.DIRECT, page = 0), output)
+        }
+
+        assertTrue(result is ExportResult.Success)
+        assertEquals(MediaOrigin.CACHE, (result as ExportResult.Success).origin)
+    }
+
+    @Test
     fun `cancellation while resolving media persists CANCELLED without a partial output`() {
         val resolver = FakeResolver(cancelled = true)
         val environment = environment(resolverOverride = resolver)

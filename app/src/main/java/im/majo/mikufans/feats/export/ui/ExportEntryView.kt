@@ -19,12 +19,23 @@ internal const val EXPORT_ENTRY_TAG = "mikufans:video-export-entry"
 /**
  * Builds the module-owned toolbar action.
  *
- * The icon comes from the module's own resources. If those resources cannot be loaded
- * a same-sized text button is used instead, so the entry never disappears silently.
- * Both variants are 48 dp, carry their own content description and use the host
- * theme's primary text colour so the action stays readable in light and dark themes.
+ * The entry follows the host's adjacent action: [sizePx] is the measured neighbour size
+ * (or the 32 dp fallback), the 24 dp icon is centred inside it, and the padding is
+ * derived from the difference so the icon never grows past the host's own buttons. The
+ * host theme supplies the text colour and selectable background, so the action stays
+ * readable in light and dark themes.
+ *
+ * A 32 dp button is below the usual 48 dp touch-target guidance; matching the host
+ * toolbar was the approved trade-off, and the action keeps a content description and
+ * click/focus semantics. If the module resources cannot be loaded, a same-sized text
+ * button is used instead so the entry never disappears silently.
  */
-internal fun buildExportEntryView(activity: Activity, env: RoamingEnv, onClick: () -> Unit): View? {
+internal fun buildExportEntryView(
+    activity: Activity,
+    env: RoamingEnv,
+    sizePx: Int,
+    onClick: () -> Unit,
+): View? {
     val resources = moduleResources(env)
     val description = moduleString(
         resources,
@@ -36,13 +47,14 @@ internal fun buildExportEntryView(activity: Activity, env: RoamingEnv, onClick: 
     val drawable = resources?.let { current ->
         runCatching { current.getDrawable(R.drawable.ic_export_video, activity.theme) }.getOrNull()
     }
+    val iconSize = dp(activity, ICON_SIZE_DP)
+    val inset = exportEntryIconPadding(sizePx, iconSize)
 
     val view: View = if (drawable != null) {
         ImageButton(activity).apply {
             setImageDrawable(drawable)
             imageTintList = ColorStateList.valueOf(color)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val inset = dp(activity, ICON_INSET_DP)
             setPadding(inset, inset, inset, inset)
             this.background = background
         }
@@ -52,6 +64,7 @@ internal fun buildExportEntryView(activity: Activity, env: RoamingEnv, onClick: 
             gravity = Gravity.CENTER
             setTextColor(color)
             textSize = 13f
+            setPadding(inset, inset, inset, inset)
             this.background = background
         }
     }
@@ -62,6 +75,19 @@ internal fun buildExportEntryView(activity: Activity, env: RoamingEnv, onClick: 
     view.setOnClickListener { onClick() }
     return view
 }
+
+/**
+ * Square size for the entry: the smaller positive neighbour dimension keeps it no
+ * larger than the host action, and an unmeasured neighbour uses [fallback].
+ */
+internal fun exportEntrySize(neighborWidth: Int, neighborHeight: Int, fallback: Int): Int {
+    val measured = listOf(neighborWidth, neighborHeight).filter { it > 0 }
+    return if (measured.isEmpty()) fallback else measured.min()
+}
+
+/** Centres a [iconSizePx] icon inside [sizePx] without negative padding. */
+internal fun exportEntryIconPadding(sizePx: Int, iconSizePx: Int): Int =
+    ((sizePx - iconSizePx) / 2).coerceAtLeast(0)
 
 private fun themeTextColor(activity: Activity): Int {
     val value = TypedValue()
@@ -96,4 +122,4 @@ private fun selectableBackground(activity: Activity): Drawable? {
     }
 }
 
-private const val ICON_INSET_DP = 12
+private const val ICON_SIZE_DP = 24

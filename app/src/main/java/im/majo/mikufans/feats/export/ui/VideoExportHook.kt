@@ -8,6 +8,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import im.majo.mikufans.ModuleSettings
 import im.majo.mikufans.feats.BaseRoamingHook
 import im.majo.mikufans.feats.RoamingEnv
 import im.majo.mikufans.feats.export.ExportEngine
@@ -49,6 +50,10 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
     override fun startHook() {
         if (env.packageName != HOST_PACKAGE || env.processName != env.packageName) return
+        if (!ModuleSettings.isVideoExportEnabled(prefs)) {
+            log("VideoExport skipped: disabled by setting")
+            return
+        }
         if (!isSupportedVersion()) {
             log("VideoExport skipped: unsupported host version")
             return
@@ -211,9 +216,13 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val parent = overflow.parent as? ViewGroup ?: return false
         if (parent.findViewWithTag<View>(EXPORT_ENTRY_TAG) != null) return true
 
-        val view = buildExportEntryView(activity, env) { openExportMenu(activity) }
+        val size = exportEntrySize(
+            neighborWidth = overflow.width.takeIf { it > 0 } ?: overflow.measuredWidth,
+            neighborHeight = overflow.height.takeIf { it > 0 } ?: overflow.measuredHeight,
+            fallback = dp(activity, FALLBACK_ENTRY_SIZE_DP),
+        )
+        val view = buildExportEntryView(activity, env, size) { openExportMenu(activity) }
         view ?: return false
-        val size = dp(activity, ENTRY_SIZE_DP)
         val index = parent.indexOfChild(overflow) + 1
         parent.addView(view, index, ViewGroup.LayoutParams(size, size))
         return true
@@ -269,7 +278,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         const val ACTIVITY_FIELD = "b"
         const val REPOSITORY_FIELD = "d"
         const val OVERFLOW_ID_NAME = "toolbar_action_overflow"
-        const val ENTRY_SIZE_DP = 48
+        const val FALLBACK_ENTRY_SIZE_DP = 32
         const val MAX_INSTALL_ATTEMPTS = 40
         const val INSTALL_RETRY_MS = 150L
     }

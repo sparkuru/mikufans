@@ -246,6 +246,12 @@ class SettingsContentFactory(
             downloadConcurrencyRow = it
             downloadConcurrencySummary = (it as ViewGroup).getChildAt(1) as TextView
         }
+        rows += createSwitchRow(
+            context.getString(R.string.video_export_enabled_title),
+            context.getString(R.string.video_export_enabled_summary),
+            ModuleSettings.KEY_VIDEO_EXPORT_ENABLED,
+            ModuleSettings.DEFAULT_VIDEO_EXPORT_ENABLED,
+        )
         return rows
     }
 
@@ -999,20 +1005,28 @@ class SettingsContentFactory(
         summary: String,
         key: String,
         defaultValue: Boolean,
-        save: (Boolean) -> Boolean,
+        save: (Boolean) -> CoordinatedWriteResult,
     ): View = createSwitchRow(title, summary, key, defaultValue) { switch ->
         switch.contentDescription = title
         switch.minimumWidth = dp(48)
         switch.minimumHeight = dp(48)
         switch.setOnCheckedChangeListener { button, isChecked ->
-            if (!refreshing && !save(isChecked)) {
-                refreshing = true
-                try {
-                    button.isChecked = runCatching { prefs.getBoolean(key, defaultValue) }.getOrDefault(!isChecked)
-                } finally {
-                    refreshing = false
+            if (refreshing) return@setOnCheckedChangeListener
+            when (coordinatedSwitchFeedback(save(isChecked))) {
+                CoordinatedSwitchFeedback.NONE -> Unit
+                CoordinatedSwitchFeedback.KEEP_WITH_RESTART_NOTICE ->
+                    Toast.makeText(context, R.string.settings_restart_required, Toast.LENGTH_SHORT).show()
+
+                CoordinatedSwitchFeedback.REVERT_WITH_SYNC_NOTICE -> {
+                    refreshing = true
+                    try {
+                        button.isChecked = runCatching { prefs.getBoolean(key, defaultValue) }
+                            .getOrDefault(!isChecked)
+                    } finally {
+                        refreshing = false
+                    }
+                    Toast.makeText(context, R.string.settings_sync_unconfirmed, Toast.LENGTH_SHORT).show()
                 }
-                Toast.makeText(context, R.string.settings_sync_unconfirmed, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1361,3 +1375,21 @@ class SettingsContentFactory(
         private const val VERSION_TAP_WINDOW_MS = 1500L
     }
 }
+
+/** What a coordinated switch does after its save attempt. */
+internal enum class CoordinatedSwitchFeedback {
+    NONE,
+    KEEP_WITH_RESTART_NOTICE,
+    REVERT_WITH_SYNC_NOTICE,
+}
+
+/**
+ * Keeps the switch on the saved value when only the host synchronization is missing,
+ * and reverts it only when the local write itself could not be confirmed.
+ */
+internal fun coordinatedSwitchFeedback(result: CoordinatedWriteResult): CoordinatedSwitchFeedback =
+    when (result) {
+        CoordinatedWriteResult.SYNCED -> CoordinatedSwitchFeedback.NONE
+        CoordinatedWriteResult.RESTART_REQUIRED -> CoordinatedSwitchFeedback.KEEP_WITH_RESTART_NOTICE
+        CoordinatedWriteResult.FAILED -> CoordinatedSwitchFeedback.REVERT_WITH_SYNC_NOTICE
+    }

@@ -66,6 +66,11 @@ internal object ExportEngine {
             ),
             tempRoot = tempRoot,
             fallback = PublicPlayurlMediaSource(OkHttpPublicPlayurlFetcher(httpClient)),
+            // Last resort: a part the user already cached can be exported instead of
+            // asking them to cache it first. Read-only; the cache resolver revalidates
+            // the exact entry before opening any track.
+            cacheSource = AndroidCacheEntrySource(appContext),
+            cacheResolverFactory = { cacheResolver(appContext) },
             logger = logger,
         )
     }

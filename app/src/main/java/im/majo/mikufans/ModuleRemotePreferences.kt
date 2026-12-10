@@ -96,7 +96,7 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
     }
 
     @Synchronized
-    fun setBlockUpdateEnabled(context: Context, enabled: Boolean): Boolean = setBooleanPreference(
+    internal fun setBlockUpdateEnabled(context: Context, enabled: Boolean): CoordinatedWriteResult = setBooleanPreference(
         context,
         ModuleSettings.KEY_BLOCK_UPDATE_ENABLED,
         ModuleSettings.DEFAULT_BLOCK_UPDATE_ENABLED,
@@ -104,7 +104,7 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
     )
 
     @Synchronized
-    fun setPaidEmoticonFixEnabled(context: Context, enabled: Boolean): Boolean = setBooleanPreference(
+    internal fun setPaidEmoticonFixEnabled(context: Context, enabled: Boolean): CoordinatedWriteResult = setBooleanPreference(
         context,
         ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED,
         ModuleSettings.DEFAULT_PAID_EMOTICON_FIX_ENABLED,
@@ -112,7 +112,7 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
     )
 
     @Synchronized
-    fun setReduceTelemetryEnabled(context: Context, enabled: Boolean): Boolean = setBooleanPreference(
+    internal fun setReduceTelemetryEnabled(context: Context, enabled: Boolean): CoordinatedWriteResult = setBooleanPreference(
         context,
         ModuleSettings.KEY_REDUCE_TELEMETRY_ENABLED,
         ModuleSettings.DEFAULT_REDUCE_TELEMETRY_ENABLED,
@@ -167,10 +167,24 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
         return editor.commit()
     }
 
-    private fun setBooleanPreference(context: Context, key: String, default: Boolean, enabled: Boolean): Boolean = runCatching {
-        val remote = service?.getRemotePreferences(ModuleSettings.PREFS_NAME) ?: return@runCatching false
+    private fun setBooleanPreference(
+        context: Context,
+        key: String,
+        default: Boolean,
+        enabled: Boolean,
+    ): CoordinatedWriteResult = runCatching {
         val local = context.moduleSettingsPreferences()
         val previous = local.getBoolean(key, default)
+        val remote = runCatching { service?.getRemotePreferences(ModuleSettings.PREFS_NAME) }.getOrNull()
+        if (remote == null) {
+            // Without a remote service the local value is still saved; the host has to
+            // restart to read it, so this is not a plain success.
+            return@runCatching if (local.edit().putBoolean(key, enabled).commit()) {
+                CoordinatedWriteResult.RESTART_REQUIRED
+            } else {
+                CoordinatedWriteResult.FAILED
+            }
+        }
         saveCoordinatedBooleanPreference(
             enabled = enabled,
             previous = previous,
@@ -181,7 +195,7 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
                 remote.edit().putBoolean(key, value).commit()
             },
         )
-    }.getOrDefault(false)
+    }.getOrDefault(CoordinatedWriteResult.FAILED)
 
     private fun withRemoteEditor(block: (SharedPreferences.Editor) -> Unit): Boolean {
         val currentService = service ?: return false
@@ -252,27 +266,47 @@ internal fun saveCoordinatedBooleanPreference(
     previous: Boolean,
     writeLocal: (Boolean) -> Boolean,
     writeRemote: (Boolean) -> Boolean,
-): Boolean {
+): CoordinatedWriteResult {
     fun writeSafely(writer: (Boolean) -> Boolean, value: Boolean): Boolean =
         runCatching { writer(value) }.getOrDefault(false)
 
     if (enabled) {
         if (!writeSafely(writeLocal, true)) {
             writeSafely(writeLocal, previous)
-            return false
+            return CoordinatedWriteResult.FAILED
         }
-        if (writeSafely(writeRemote, true)) return true
-        // A failed remote write may have taken effect; confirm it is disabled before restoring local false.
-        if (writeSafely(writeRemote, previous)) writeSafely(writeLocal, previous)
-        return false
+        if (writeSafely(writeRemote, true)) return CoordinatedWriteResult.SYNCED
+        // The local value is the user's intent and stays saved; a restart applies it.
+        // A failed remote write may have taken effect, so still try to confirm the
+        // previous remote value before leaving the two stores temporarily different.
+        writeSafely(writeRemote, previous)
+        return CoordinatedWriteResult.RESTART_REQUIRED
     }
     if (!writeSafely(writeRemote, false)) {
         writeSafely(writeRemote, previous)
-        return false
+        return if (writeSafely(writeLocal, false)) {
+            CoordinatedWriteResult.RESTART_REQUIRED
+        } else {
+            CoordinatedWriteResult.FAILED
+        }
     }
-    if (writeSafely(writeLocal, false)) return true
+    if (writeSafely(writeLocal, false)) return CoordinatedWriteResult.SYNCED
     if (writeSafely(writeLocal, previous)) writeSafely(writeRemote, previous)
-    return false
+    return CoordinatedWriteResult.FAILED
+}
+
+/**
+ * Outcome of a setting that has to be written both locally and into the host's
+ * framework-provided remote preferences.
+ *
+ * [RESTART_REQUIRED] means the local value is saved but the host's running process
+ * cannot see it until it restarts; [FAILED] means even the local write could not be
+ * confirmed and the switch has to be reverted.
+ */
+internal enum class CoordinatedWriteResult {
+    SYNCED,
+    RESTART_REQUIRED,
+    FAILED,
 }
 
 sealed interface PreferenceOperation {

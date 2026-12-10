@@ -4,6 +4,7 @@ import im.majo.mikufans.feats.export.DashSelection
 import im.majo.mikufans.feats.export.ExportErrorCode
 import im.majo.mikufans.feats.export.ExportResult
 import im.majo.mikufans.feats.export.ExportStateWrite
+import im.majo.mikufans.feats.export.MediaOrigin
 
 /**
  * Fixed, user-visible export text.
@@ -57,12 +58,21 @@ internal object ExportMessages {
     fun directConfirmMessage(): String =
         "将下载当前分 P 的 H.264 视频，实际可用画质以来源为准。"
 
-    /** One success sentence naming the representation that was actually written. */
-    fun successMessage(qualityId: Int?, codecId: Int?): String {
+    /**
+     * One success sentence naming the representation that was actually written.
+     *
+     * A cache export makes no quality claim; a public fallback is labelled so the user
+     * can tell it apart from the host reply even when the quality label is the same.
+     */
+    fun successMessage(qualityId: Int?, codecId: Int?, origin: MediaOrigin? = null): String {
+        if (origin == MediaOrigin.CACHE) return "$SUCCESS：已从缓存导出。"
         if (qualityId == null) return "$SUCCESS。"
         val quality = DashSelection.qualityLabel(qualityId)
-        val codec = codecId?.let(DashSelection::codecLabel)
-        return if (codec == null) "$SUCCESS：$quality。" else "$SUCCESS：$quality（$codec）。"
+        val details = listOfNotNull(
+            codecId?.let(DashSelection::codecLabel),
+            if (origin == MediaOrigin.PUBLIC) PUBLIC_SOURCE_LABEL else null,
+        ).joinToString("，")
+        return if (details.isEmpty()) "$SUCCESS：$quality。" else "$SUCCESS：$quality（$details）。"
     }
 
     /** Maps a persisted failure to a fixed sentence; never includes diagnostics. */
@@ -92,6 +102,7 @@ internal object ExportMessages {
         ExportErrorCode.DIRECT_ADDRESS_UNAVAILABLE -> "导出失败：没有可用的媒体地址。"
         ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE -> "导出失败：无法获取视频源，请稍后重试。"
         ExportErrorCode.PUBLIC_SOURCE_REJECTED -> "导出失败：视频源拒绝了请求。"
+        ExportErrorCode.ALL_SOURCES_UNAVAILABLE -> "导出失败：没有可用的视频源；可先在哔哩哔哩缓存该分 P 后再重试。"
         ExportErrorCode.DOWNLOAD_FAILED -> "导出失败：下载视频时出错。"
         ExportErrorCode.DOWNLOAD_TOO_LARGE -> "导出失败：下载内容超出大小限制。"
     }
@@ -101,7 +112,7 @@ internal object ExportMessages {
         ExportResult.Busy -> BUSY
 
         is ExportResult.Success -> buildString {
-            append(successMessage(result.qualityId, result.codecId))
+            append(successMessage(result.qualityId, result.codecId, result.origin))
             if (result.tempFileLeftover) append(TEMP_LEFTOVER)
             if (result.stateWrite == ExportStateWrite.FAILED) append(STATE_NOT_SAVED)
         }
@@ -149,6 +160,7 @@ internal object ExportMessages {
     }
 
     private const val MAX_NAME_CHARS = 80
+    private const val PUBLIC_SOURCE_LABEL = "公开来源"
     private const val ILLEGAL_CHARS = "\\/:*?\"<>|"
     private val WHITESPACE = Regex("\\s+")
 }

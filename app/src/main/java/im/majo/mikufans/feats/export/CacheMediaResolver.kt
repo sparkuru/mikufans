@@ -95,7 +95,7 @@ internal class CacheMediaResolver(
         }
         val videoFile = video ?: return MediaResolution.Failure(ExportErrorCode.CACHE_TRACKS_MISSING)
         val audioFile = audio ?: return MediaResolution.Failure(ExportErrorCode.CACHE_TRACKS_MISSING)
-        return MediaResolution.Success(videoFile, audioFile)
+        return MediaResolution.Success(videoFile, audioFile, origin = MediaOrigin.CACHE)
     }
 
     /** @return an error code, or null when the directory contains exactly two tracks. */

@@ -3,6 +3,7 @@ package im.majo.mikufans.feats.export.ui
 import im.majo.mikufans.feats.export.ExportErrorCode
 import im.majo.mikufans.feats.export.ExportResult
 import im.majo.mikufans.feats.export.ExportStateWrite
+import im.majo.mikufans.feats.export.MediaOrigin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -124,11 +125,55 @@ class ExportMessagesTest {
     }
 
     @Test
-    fun `a cache success makes no quality claim`() {
+    fun `a success without quality metadata makes no quality claim`() {
         val message = ExportMessages.resultMessage(ExportResult.Success(ExportStateWrite.PERSISTED))
 
         assertEquals("导出完成。", message)
         assertFalse(message.contains("P（"))
+    }
+
+    @Test
+    fun `a cache success says the media came from the cache`() {
+        val message = ExportMessages.resultMessage(
+            ExportResult.Success(ExportStateWrite.PERSISTED, origin = MediaOrigin.CACHE),
+        )
+
+        assertEquals("导出完成：已从缓存导出。", message)
+        assertFalse(message.contains("P（"))
+    }
+
+    @Test
+    fun `a public fallback is labelled next to the quality it actually fetched`() {
+        assertEquals(
+            "导出完成：360P（H.264，公开来源）。",
+            ExportMessages.resultMessage(
+                ExportResult.Success(
+                    ExportStateWrite.PERSISTED,
+                    qualityId = 16,
+                    codecId = 7,
+                    origin = MediaOrigin.PUBLIC,
+                ),
+            ),
+        )
+        assertEquals(
+            "导出完成：480P（H.264）。",
+            ExportMessages.resultMessage(
+                ExportResult.Success(
+                    ExportStateWrite.PERSISTED,
+                    qualityId = 32,
+                    codecId = 7,
+                    origin = MediaOrigin.HOST,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `the exhausted-sources message asks the user to cache the part first`() {
+        val message = ExportMessages.errorMessage(ExportErrorCode.ALL_SOURCES_UNAVAILABLE)
+
+        assertTrue(message.contains("缓存"))
+        assertTrue(message.contains("分 P"))
     }
 
     @Test

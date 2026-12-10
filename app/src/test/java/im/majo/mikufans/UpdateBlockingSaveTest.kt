@@ -1,12 +1,13 @@
 package im.majo.mikufans
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateBlockingSaveTest {
     @Test
-    fun `does not save a disabled setting if the remote write fails`() {
+    fun `keeps the disabled local value and requires a restart when the remote write fails`() {
         var local = true
         val saved = saveCoordinatedBooleanPreference(
             enabled = false,
@@ -15,12 +16,12 @@ class UpdateBlockingSaveTest {
             writeRemote = { value -> value },
         )
 
-        assertFalse(saved)
-        assertTrue(local)
+        assertEquals(CoordinatedWriteResult.RESTART_REQUIRED, saved)
+        assertFalse(local)
     }
 
     @Test
-    fun `restores the disabled local value if enabling cannot reach remote settings`() {
+    fun `keeps the enabled local value and requires a restart when remote settings reject it`() {
         var local = false
         val saved = saveCoordinatedBooleanPreference(
             enabled = true,
@@ -29,8 +30,8 @@ class UpdateBlockingSaveTest {
             writeRemote = { value -> !value },
         )
 
-        assertFalse(saved)
-        assertFalse(local)
+        assertEquals(CoordinatedWriteResult.RESTART_REQUIRED, saved)
+        assertTrue(local)
     }
 
     @Test
@@ -44,7 +45,7 @@ class UpdateBlockingSaveTest {
             writeRemote = { remote = it; true },
         )
 
-        assertFalse(saved)
+        assertEquals(CoordinatedWriteResult.FAILED, saved)
         assertTrue(remote)
     }
 
@@ -59,7 +60,7 @@ class UpdateBlockingSaveTest {
             writeRemote = { remote = it; true },
         )
 
-        assertTrue(saved)
+        assertEquals(CoordinatedWriteResult.SYNCED, saved)
         assertFalse(local)
         assertFalse(remote)
     }
@@ -75,7 +76,7 @@ class UpdateBlockingSaveTest {
             writeRemote = { remote = it; true },
         )
 
-        assertTrue(saved)
+        assertEquals(CoordinatedWriteResult.SYNCED, saved)
         assertTrue(local)
         assertTrue(remote)
     }
@@ -91,7 +92,7 @@ class UpdateBlockingSaveTest {
             writeRemote = { true },
         )
 
-        assertFalse(saved)
+        assertEquals(CoordinatedWriteResult.FAILED, saved)
         assertFalse(local)
     }
 
@@ -107,7 +108,7 @@ class UpdateBlockingSaveTest {
             writeRemote = { remote = it; true },
         )
 
-        assertFalse(saved)
+        assertEquals(CoordinatedWriteResult.FAILED, saved)
         assertTrue(local)
         assertTrue(remote)
     }
@@ -123,13 +124,13 @@ class UpdateBlockingSaveTest {
             writeRemote = { value -> if (value) remote = true; false },
         )
 
-        assertFalse(saved)
+        assertEquals(CoordinatedWriteResult.RESTART_REQUIRED, saved)
         assertTrue(local)
         assertTrue(remote)
     }
 
     @Test
-    fun `restores remote if its disabled write changes value but reports failure`() {
+    fun `keeps the disabled local value after restoring a remote write that failed`() {
         var local = true
         var remote = true
         var remoteAttempts = 0
@@ -140,13 +141,13 @@ class UpdateBlockingSaveTest {
             writeRemote = { value -> remote = value; ++remoteAttempts > 1 },
         )
 
-        assertFalse(saved)
-        assertTrue(local)
+        assertEquals(CoordinatedWriteResult.RESTART_REQUIRED, saved)
+        assertFalse(local)
         assertTrue(remote)
     }
 
     @Test
-    fun `restores the local setting value when a remote write throws after changing state`() {
+    fun `keeps the disabled local value when a remote write throws after changing state`() {
         var local = true
         var remote = false
         val saved = saveCoordinatedBooleanPreference(
@@ -160,8 +161,8 @@ class UpdateBlockingSaveTest {
             },
         )
 
-        assertFalse(saved)
-        assertTrue(local)
+        assertEquals(CoordinatedWriteResult.RESTART_REQUIRED, saved)
+        assertFalse(local)
         assertTrue(remote)
     }
 
@@ -176,8 +177,24 @@ class UpdateBlockingSaveTest {
             writeRemote = { remote = it; true },
         )
 
-        assertFalse(saved)
+        assertEquals(CoordinatedWriteResult.FAILED, saved)
         assertFalse(local)
         assertFalse(remote)
+    }
+
+    @Test
+    fun `each save result maps to one switch behavior`() {
+        assertEquals(
+            CoordinatedSwitchFeedback.NONE,
+            coordinatedSwitchFeedback(CoordinatedWriteResult.SYNCED),
+        )
+        assertEquals(
+            CoordinatedSwitchFeedback.KEEP_WITH_RESTART_NOTICE,
+            coordinatedSwitchFeedback(CoordinatedWriteResult.RESTART_REQUIRED),
+        )
+        assertEquals(
+            CoordinatedSwitchFeedback.REVERT_WITH_SYNC_NOTICE,
+            coordinatedSwitchFeedback(CoordinatedWriteResult.FAILED),
+        )
     }
 }

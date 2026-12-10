@@ -42,3 +42,11 @@
 ## 4. 审阅与收尾
 
 按项目评审门槛对用户文件写入、跨进程授权、账号数据、真实设备行为和所有未覆盖情况进行 `human-required`／`human-optional`／`human-not-needed` 分类；先完成可安全进行的检查，再针对无法由 agent 验证的具体事项请求用户判断。提交、归档和会话记录遵循当时有效的项目规则及既有授权，不推送或发布。
+
+## 2026-12-10 实机反馈修订的实施顺序
+
+1. **能力开关**（#3）：`ModuleSettings` 新键默认 true；`VideoExportHook.startHook` 门控；设置页「下载功能」新增开关行与文案；补默认值/门控相关单测。
+2. **设置同步降级**（#1）：`ModuleRemotePreferences` 三态结果；设置页按 `RESTART_REQUIRED`/`FAILED` 分支；新增文案；补 `saveCoordinatedBooleanPreference` 与 UI 分支的单测。
+3. **直接下载回退链**（#2）：`DirectMediaResolver` 的可回退拒绝集合、缓存兜底接入、来源标记与完成文案、全失败错误码；补「宿主无轨道→公开源」「公开源失败→缓存匹配」「CID 不匹配不串用」「DRM 仍硬拒绝」等单测。
+4. **入口按钮尺寸**（#4）：`ExportEntryView` 取相邻按钮尺寸并居中图标；补布局尺寸单测（若现有测试框架可覆盖）。
+5. **验证**：`./hako env JAVA_TOOL_OPTIONS=-Duser.home=/app/.devhome gradle --offline --no-daemon lintDebug assembleDebug assembleDebugAndroidTest testDebugUnitTest`；设备上验证 BV1mqkezPECV 可下载、开关关闭后入口消失、协调开关提示改为重启生效、按钮与宿主图标等高；完成后恢复现场并记录证据。

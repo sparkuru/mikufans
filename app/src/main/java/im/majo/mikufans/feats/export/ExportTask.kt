@@ -58,6 +58,9 @@ internal enum class ExportErrorCode {
     /** The public playurl fallback answered with a nonzero result code. */
     PUBLIC_SOURCE_REJECTED,
 
+    /** Host reply, public source and existing cache all failed to supply media. */
+    ALL_SOURCES_UNAVAILABLE,
+
     DOWNLOAD_FAILED,
     DOWNLOAD_TOO_LARGE,
 }

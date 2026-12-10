@@ -80,3 +80,31 @@ libxposed 的宿主侧代码运行在目标应用进程中，可使用该进程�
 - **单任务**：全局互斥 + 持久化任务身份（来源、BV／CID、分 P）；新触发在旧任务结束前只提示，不排队。
 
 该架构对直接下载路径同样适用：区别只在来源解析（播放器回复中的 DASH 表示与地址规范化、鉴权与备用地址），封装与写入共用同一实现。
+
+## 2026-12-10 实机反馈修订（四项）
+
+### 1. 设置同步降级
+
+- `ModuleRemotePreferences.setBooleanPreference` 改为返回三态结果：`SYNCED`（本地+远端都写入）、`RESTART_REQUIRED`（本地写入成功，远端服务不可用或写入失败）、`FAILED`（本地也写不进去）。
+- `RESTART_REQUIRED` 时保留开关新状态并提示新文案「已保存，修改后重启哔哩哔哩生效。」；`FAILED` 才回弹并保留现有失败文案。现有远端双写逻辑不变，仅在失败分支改变处理。
+- 框架支持 XposedService 时行为与现在一致（同步成功、无需提示）。
+
+### 2. 直接下载回退链
+
+顺序：宿主回复 → 匿名公开源 → 已有缓存（按当前分 P 的 CID 匹配已完成缓存条目）→ 失败提示先缓存。
+
+- `DirectMediaResolver.prepare` 对「来源不可用」类拒绝（`DIRECT_REPLY_UNAVAILABLE`、`TRACK_UNSUPPORTED`、`DIRECT_ADDRESS_UNAVAILABLE`）返回 `Ready(null)`，不再提前拒绝；DRM／预览／身份不符／非普通内容仍是硬拒绝。
+- `resolve` 在公开源也失败后，用 `CachePartSource.list(bvid)` + `parseCachedParts` 找到同 CID 的已完成分 P，构造缓存任务并交给 `CacheMediaResolver`；输出仍写同一个已获授权的文档描述符，封装前不写字节，因此复用目标安全。
+- `MediaResolution.Success` 增加来源标记（宿主／公开／缓存），`ExportResult.Success` 透传，完成提示区分「已从缓存导出」与画质提示；画质仍只来自实际下载的表示。
+- 全部来源失败时新增错误码与固定文案，提示可先缓存再重试。
+- 不触发宿主缓存下载（用户确认方案 A，不含主动缓存）。
+
+### 3. 能力开关
+
+- `ModuleSettings` 新增 `KEY_VIDEO_EXPORT_ENABLED`，默认 `true`；`VideoExportHook.startHook` 在关闭时直接返回；设置页「下载功能」分组新增开关行，摘要说明关闭后入口与后台导出都不出现、修改后重启哔哩哔哩生效。
+- 开关只影响入口与任务创建，不影响缓存导出对宿主缓存的只读访问。
+
+### 4. 入口按钮视觉
+
+- `ExportEntryView` 不再固定 48dp：优先取相邻「更多操作」按钮的实测尺寸（无则 32dp 兜底），图标 24dp 居中，内边距由尺寸推算；颜色与 selectable 背景继续取宿主主题。
+- 保持 `content-desc`、可点击/可聚焦与 48dp 最小触控要求的取舍说明（用户选择与宿主一致优先）。

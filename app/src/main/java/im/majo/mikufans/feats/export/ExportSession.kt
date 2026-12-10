@@ -19,6 +19,8 @@ internal sealed class ExportResult {
         /** Real quality/codec of the exported bytes; `null` for a cache export. */
         val qualityId: Int? = null,
         val codecId: Int? = null,
+        /** Which source supplied the bytes, so a fallback is visible in the result. */
+        val origin: MediaOrigin? = null,
     ) : ExportResult()
 
     data class Cancelled(
@@ -197,6 +199,7 @@ internal class ExportSession(
                     tempFileLeftover = remuxResult.tempFileLeftover,
                     qualityId = source.qualityId,
                     codecId = source.codecId,
+                    origin = source.origin,
                 )
             }
 
