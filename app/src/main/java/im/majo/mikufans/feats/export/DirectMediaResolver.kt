@@ -41,7 +41,8 @@ internal class DirectMediaResolver(
 
     /** Result of validating a task before the user is asked for a destination. */
     sealed class Preparation {
-        data class Ready(val selection: MediaSelection.Selected) : Preparation()
+        /** A null selection means the host reply is unavailable; the public source decides. */
+        data class Ready(val selection: MediaSelection.Selected?) : Preparation()
 
         data class Rejected(val code: ExportErrorCode) : Preparation()
     }
@@ -53,39 +54,53 @@ internal class DirectMediaResolver(
      * unsupported part is explained instead of after choosing a file. Only the host reply
      * is consulted here; the public fallback needs an actual download failure to start.
      */
-    fun prepare(task: ExportTask): Preparation =
-        when (val selection = primary.obtain(task) { false }) {
+    fun prepare(task: ExportTask): Preparation {
+        if (!task.isValid()) return Preparation.Rejected(ExportErrorCode.TASK_INVALID)
+        return when (val selection = primary.obtain(task) { false }) {
             is MediaSelection.Selected -> Preparation.Ready(selection)
             is MediaSelection.Rejected -> {
-                // The fixed code tells a device session which gate failed without logging
-                // reply data, addresses or host names.
-                logger("direct export rejected: ${selection.code}", null)
-                Preparation.Rejected(selection.code)
+                // A missing host reply is not fatal: the host may serve a cached playback
+                // response without calling the hooked resolver, so the public source has
+                // to be able to carry the task on its own. Every other rejection keeps
+                // its fixed code (content kind, DRM/preview, identity).
+                if (selection.code == ExportErrorCode.DIRECT_REPLY_UNAVAILABLE) {
+                    Preparation.Ready(null)
+                } else {
+                    logger("direct export rejected: ${selection.code}", null)
+                    Preparation.Rejected(selection.code)
+                }
             }
         }
+    }
 
     override fun resolve(
         task: ExportTask,
         onProgress: (RemuxProgress) -> Unit,
         checkCancelled: () -> Boolean,
     ): MediaResolution {
-        val selection = when (val preparation = prepare(task)) {
-            is Preparation.Ready -> preparation.selection
-            is Preparation.Rejected -> return MediaResolution.Failure(preparation.code)
+        val preparation = prepare(task)
+        if (preparation is Preparation.Rejected) {
+            return MediaResolution.Failure(preparation.code)
         }
+        val selection = (preparation as Preparation.Ready).selection
         val targetDir = File(tempRoot, task.tempKey() + "-media")
         if (!targetDir.isDirectory && !targetDir.mkdirs() && !targetDir.isDirectory) {
             return MediaResolution.Failure(ExportErrorCode.STORAGE_UNAVAILABLE)
         }
         directory = targetDir
 
-        val primaryResult = download(selection, targetDir, onProgress, checkCancelled)
-        if (primaryResult is MediaResolution.Success) return primaryResult
-        val primaryFailure = primaryResult as MediaResolution.Failure
-        logger("direct export host source failed: ${primaryFailure.code}", null)
-
-        val fallbackSource = fallback ?: return primaryFailure
+        if (selection != null) {
+            val primaryResult = download(selection, targetDir, onProgress, checkCancelled)
+            if (primaryResult is MediaResolution.Success) return primaryResult
+            val primaryFailure = primaryResult as MediaResolution.Failure
+            logger("direct export host source failed: ${primaryFailure.code}", null)
+            if (fallback == null) return primaryFailure
+        }
         if (checkCancelled()) throw MediaCancelledException()
+
+        val fallbackSource = fallback ?: return MediaResolution.Failure(
+            ExportErrorCode.DIRECT_REPLY_UNAVAILABLE,
+        )
         val fallbackSelection = when (val obtained = fallbackSource.obtain(task, checkCancelled)) {
             is MediaSelection.Selected -> obtained
             is MediaSelection.Rejected -> {

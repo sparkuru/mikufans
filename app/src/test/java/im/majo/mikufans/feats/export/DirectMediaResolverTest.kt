@@ -43,11 +43,11 @@ class DirectMediaResolverTest {
     }
 
     @Test
-    fun `a part without a captured reply is reported as unavailable`() {
+    fun `a part without a captured reply stays usable through the public source`() {
         val resolver = resolver(replies = PlaybackReplySource { _, _ -> null })
 
         assertEquals(
-            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE),
+            DirectMediaResolver.Preparation.Ready(null),
             resolver.prepare(task()),
         )
     }
@@ -56,10 +56,9 @@ class DirectMediaResolverTest {
     fun `a reply for another part is not used for this task`() {
         val resolver = resolver(replies = PlaybackReplySource { _, _ -> reply(cid = 1L) })
 
-        assertEquals(
-            DirectMediaResolver.Preparation.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE),
-            resolver.prepare(task()),
-        )
+        // The foreign reply must never supply the tracks; the task falls back to the
+        // public source instead of borrowing another part's media.
+        assertEquals(DirectMediaResolver.Preparation.Ready(null), resolver.prepare(task()))
     }
 
     @Test
@@ -93,7 +92,7 @@ class DirectMediaResolverTest {
         val preparation = resolver(replies = PlaybackReplySource { _, _ -> reply() }).prepare(task())
 
         assertTrue(preparation is DirectMediaResolver.Preparation.Ready)
-        assertEquals(32, (preparation as DirectMediaResolver.Preparation.Ready).selection.qualityId)
+        assertEquals(32, (preparation as DirectMediaResolver.Preparation.Ready).selection?.qualityId)
     }
 
     @Test
