@@ -225,6 +225,25 @@ class DirectMediaResolverTest {
     }
 
     @Test
+    fun `cancellation during the fallback surfaces as a cancel and still releases media`() {
+        val resolver = resolver(
+            replies = PlaybackReplySource { _, _ -> reply() },
+            downloader = FakeDownloader(failFirstRequests = 1),
+            fallback = DirectMediaSource { _, _ -> throw MediaCancelledException() },
+        )
+
+        var cancelled = false
+        try {
+            resolver.resolve(task())
+        } catch (expected: MediaCancelledException) {
+            cancelled = true
+        }
+
+        assertTrue(cancelled)
+        assertTrue(resolver.release())
+    }
+
+    @Test
     fun `a rejected public source is reported with its fixed code`() {
         val fallback = FakeSource(MediaSelection.Rejected(ExportErrorCode.PUBLIC_SOURCE_REJECTED))
         val resolver = resolver(

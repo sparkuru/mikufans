@@ -159,6 +159,42 @@ class PublicPlayurlTest {
         )
     }
 
+    @Test
+    fun `an oversized response is rejected before parsing`() {
+        val oversized = "x".repeat(PublicPlayurl.MAX_RESPONSE_CHARS + 1)
+
+        assertEquals(
+            MediaSelection.Rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE),
+            PublicPlayurl.select(oversized),
+        )
+    }
+
+    @Test
+    fun `an excessively nested response is rejected instead of overflowing`() {
+        val nested = "{\"a\":".repeat(40) + "0" + "}".repeat(40)
+
+        assertEquals(
+            MediaSelection.Rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE),
+            PublicPlayurl.select(nested),
+        )
+    }
+
+    @Test
+    fun `wrongly typed or duplicated fields are unavailable, not guessed`() {
+        assertEquals(
+            MediaSelection.Rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE),
+            PublicPlayurl.select("""{"code":0,"data":{"dash":{"video":"nope","audio":[]}}}"""),
+        )
+        assertEquals(
+            MediaSelection.Rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE),
+            PublicPlayurl.select("""{"code":"0","data":{"dash":{}}}"""),
+        )
+        assertEquals(
+            MediaSelection.Rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE),
+            PublicPlayurl.select("""{"code":0,"data":{"dash":{"video":[],"audio":[]}},"code":0}"""),
+        )
+    }
+
     private fun select(json: String): MediaSelection.Selected {
         val selection = PublicPlayurl.select(json)
         assertTrue("expected a selection, got $selection", selection is MediaSelection.Selected)
