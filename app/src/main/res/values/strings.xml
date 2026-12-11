@@ -119,7 +119,7 @@
     <string name="startup_skip_splash_title">跳过开屏广告</string>
     <string name="startup_skip_splash_summary">拦截开屏广告请求，缩短启动等待时间。</string>
     <string name="startup_block_update_title">屏蔽应用内更新检查</string>
-    <string name="startup_block_update_summary">屏蔽国际版 3.20.4 的自动、手动更新检查及强制更新提示；需 Android 8.0 及以上，修改后重启哔哩哔哩。</string>
+    <string name="startup_block_update_summary">屏蔽国际版 3.20.4 的自动、手动更新检查及强制更新提示；需 Android 8.1 及以上，修改后重启哔哩哔哩。</string>
     <string name="settings_sync_unconfirmed">设置同步未确认，请检查模块状态后重试。</string>
     <string name="settings_restart_required">已保存，修改后重启哔哩哔哩生效。</string>
     <string name="privacy_reduce_telemetry_title">减少遥测上报</string>

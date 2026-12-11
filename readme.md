@@ -12,7 +12,7 @@
 
 ## requirements
 
-- Android 8.0(API 26)+
+- Android 8.1(API 27)+
 - libxposed API 102+, like vector
 
 ## features

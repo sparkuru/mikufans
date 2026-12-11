@@ -7,7 +7,7 @@
 - 2026-12-09 检查的模块源码 manifest 未显式声明网络或前台服务权限；当时的 debug 合并 manifest 包含 `INTERNET`，没有 `FOREGROUND_SERVICE` 或 `POST_NOTIFICATIONS` 声明。该构建产物不是未来构建或宿主权限的保证，实施时需核对最终合并 manifest 和实际服务所属包。
 - 目标 APK 包含宿主缓存服务和 Provider 的类定义，但当前静态证据尚未说明缓存目录、数据格式、媒体加密情况、完整性判定或可复用的任务接口。
 - 配置备份的系统文件选择器可参考，但其数据有 256 KiB 上限，后台线程仅在应用进程存活期间保留；不能直接当作大媒体流处理、视频后台任务或进程死亡恢复方案。用户选择的文档提供程序不一定与本地普通文件具有相同能力。
-- 项目最低为 Android API 26，编译及目标 API 为 37。平台媒体封装对容器、编码和 Android 版本有差异；例如官方 [MediaMuxer 参考](https://developer.android.com/reference/android/media/MediaMuxer)列出 AV1 写入 MP4 需要 API 34。具体选择取决于实际视频流及缓存数据，不能先假定都能直接合成。
+- 项目最低为 Android API 27（Android 8.1，与 Vector 上游一致），编译及目标 API 为 37。平台媒体封装对容器、编码和 Android 版本有差异；例如官方 [MediaMuxer 参考](https://developer.android.com/reference/android/media/MediaMuxer)列出 AV1 写入 MP4 需要 API 34。具体选择取决于实际视频流及缓存数据，不能先假定都能直接合成。
 - 如果最终方案采用 Android 前台服务，[官方服务类型说明](https://developer.android.com/develop/background-work/services/fgs/service-types)将下载、导出和本地文件处理列为 `dataSync` 场景；[超时规则](https://developer.android.com/develop/background-work/services/fgs/timeout)对面向 Android 15 及以上的应用在后台运行 `dataSync`、`mediaProcessing` 服务设置时间限制。模块当前 target SDK 37，而所查 3.20.4 宿主 target SDK 34；具体服务类型、权限、超时规则与可持续性取决于服务所属包、系统版本和最终设计，不能承诺无限后台运行。
 
 ## 两条路径待证实的关键事实

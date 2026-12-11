@@ -6,7 +6,7 @@
 
 ## 背景与范围
 
-- [项目待办](../../../readme.md)提出视频直接导出／下载。目标宿主为 `com.bilibili.app.in` 3.20.4 / 8230800；模块保持 Android 8.0 / API 26 和 libxposed API 102 或更高的既有最低要求。
+- [项目待办](../../../readme.md)提出视频直接导出／下载。目标宿主为 `com.bilibili.app.in` 3.20.4 / 8230800；模块保持 Android 8.1 / API 27（与 Vector 上游一致）和 libxposed API 102 或更高的既有最低要求。
 - 既有 `DownloadThreadHook` 运行在宿主下载进程，当前只调整缓存线程。普通播放器身份、一个缓存样本和一个匿名公开媒体来源已有实测；真实宿主内读取与输出授权、账号受限来源和其他兼容条件仍未验证，证据见[初步调查](research/initial-investigation.md)、[缓存观察](research/cache-runtime.md)与[直接来源观察](research/direct-runtime.md)。
 - 首版以普通投稿视频的普通播放页面和已有缓存条目为用户入口；Story、内嵌播放器等其他入口不作为首版验收条件。实际插入位置需在目标宿主上验证。
 

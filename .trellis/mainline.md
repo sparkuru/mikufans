@@ -12,7 +12,7 @@
 - `readme.md` identifies BBZQ v1.0.3 as the upstream base, the host package/version, and the Android Docker build route. Existing source and Xposed metadata are evidence of implementation, not proof that every inherited feature works on a device.
 - `AGENTS.md` identifies available Android device categories and the archived multi-APK location. Confirm actual availability and host version at task time.
 - On 2026-11-27 the user requested that the unchecked sharing, update-detection, emoji, external-link, and telemetry items in `readme.md` be converted into `impl-bbzq-new-features`; all five children and their integration parent are archived. The user accepted the recorded verification limits.
-- On 2026-11-27 the user initially set Android 8.1 / API 27 and then corrected the minimum to Android 8.0 / API 26, with libxposed API 102 or later; the lint task owns the corresponding build and policy changes. Preserve persisted preferences, host/module interoperability, and applicable third-party notices. No product-wide PRD beyond the planning task records or approved implementation order has been established.
+- On 2026-11-27 the user initially set Android 8.1 / API 27 and then corrected the minimum to Android 8.0 / API 26, with libxposed API 102 or later. On 2026-12-11 the user raised the minimum back to Android 8.1 / API 27, matching Vector's own minimum; API 26 is no longer supported. Preserve persisted preferences, host/module interoperability, and applicable third-party notices. No product-wide PRD beyond the planning task records or approved implementation order has been established.
 
 ## Continuation
 

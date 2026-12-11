@@ -4,7 +4,7 @@
 
 #### 1. Scope / trigger
 
-Apply this contract when changing the settings backup format, supported keys, file-picker interaction, preference synchronization, or dynamic settings selection. The supported host remains International 3.20.4 and the module minimum remains API 26.
+Apply this contract when changing the settings backup format, supported keys, file-picker interaction, preference synchronization, or dynamic settings selection. The supported host remains International 3.20.4 and the module minimum is API 27.
 
 #### 2. Signatures
 

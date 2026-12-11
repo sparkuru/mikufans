@@ -124,7 +124,7 @@ OriginalCopyGuard.preserveDynamicLink { clipboard.setPrimaryClip(clip) }
 
 #### 1. Scope / trigger
 
-Apply this contract when changing the libxposed API 102 hook boundary, host class-loader selection, settings Back navigation, or window insets. The application declares `minSdk=26` (Android 8.0) and requires libxposed API 102 or newer. The cached API, service, and service-interface 102 AAR manifests each declare a minimum of API 26; the application does not override their minimum SDK. This minimum does not prove compatibility on API 26–29. Vector's upstream declares Android 8.1 as its own minimum; a framework supporting both Android 8.0 and libxposed API 102 has not yet been verified.
+Apply this contract when changing the libxposed API 102 hook boundary, host class-loader selection, settings Back navigation, or window insets. The application declares `minSdk=27` (Android 8.1) and requires libxposed API 102 or newer. The cached API, service, and service-interface 102 AAR manifests each declare a minimum of API 26, below the application's own minimum. The supported range is API 27 through the latest release, matching Vector's upstream minimum of Android 8.1; API 26 is no longer supported.
 
 #### 2. Signatures
 
@@ -134,29 +134,29 @@ Apply this contract when changing the libxposed API 102 hook boundary, host clas
 
 #### 3. Contracts
 
-Keep the app minimum at API 26 and the module's libxposed minimum at API 102 unless the user approves a support-policy change. Do not assume the host class loader is always the module class loader or invoke `PackageLoadedParam.getDefaultClassLoader()` below API 29. On API 33+ the activity registers the system Back callback and unregisters it on destruction; on older systems the legacy callback remains necessary. The hidden-features page returns to settings root, while other pages finish. The intro and settings pages apply system-bar and display-cutout insets on all four sides using the API 30 interface on API 30+, the available legacy interfaces on API 26–29, and cutout safety values only on API 28+. Calculate each application from the original padding so repeated inset dispatch does not accumulate. The shared system-bar appearance helper requests dark status icons for these light surfaces after the decor attaches; API 26–29 uses the legacy flags. On API 26–34 in system night mode it uses a dark navigation bar with light navigation icons, since Android 11 gesture navigation can otherwise render a white handle on the light surface.
+Keep the app minimum at API 27 and the module's libxposed minimum at API 102 unless the user approves a support-policy change. Do not assume the host class loader is always the module class loader or invoke `PackageLoadedParam.getDefaultClassLoader()` below API 29. On API 33+ the activity registers the system Back callback and unregisters it on destruction; on older systems the legacy callback remains necessary. The hidden-features page returns to settings root, while other pages finish. The intro and settings pages apply system-bar and display-cutout insets on all four sides using the API 30 interface on API 30+, the available legacy interfaces on API 27–29, and cutout safety values only on API 28+. Calculate each application from the original padding so repeated inset dispatch does not accumulate. The shared system-bar appearance helper requests dark status icons for these light surfaces after the decor attaches; API 27–29 uses the legacy flags. On API 27–34 in system night mode it uses a dark navigation bar with light navigation icons, since Android 11 gesture navigation can otherwise render a white handle on the light surface.
 
 #### 4. Validation and error matrix
 
 | Condition | Required behavior |
 | --- | --- |
-| Device API below 26 | The package declares API 26 as its install minimum; these systems are outside the supported app range. |
-| API 26–28 application class loader is unavailable | Use `Context.classLoader` without calling the API 29 framework method. |
+| Device API below 27 | The package declares API 27 as its install minimum; these systems are outside the supported app range. |
+| API 27–28 application class loader is unavailable | Use `Context.classLoader` without calling the API 29 framework method. |
 | API 29+ application class loader is unavailable | Use the framework default class loader. |
 | API 33+ system Back is invoked | Run the same page-specific action as the legacy Back path. |
-| API 26–27 window insets | Use available system-window insets without accessing display-cutout APIs. |
+| API 27 window insets | Use available system-window insets without accessing display-cutout APIs. |
 | A display cutout or system bar occupies a side in landscape | Keep intro and settings content and toolbar actions inside that side's safe inset. |
 | Insets are dispatched again | Recalculate from the original padding instead of adding the same inset repeatedly. |
 | API 30+ decor is not yet attached | Apply the system-bar icon appearance once the decor attaches. |
-| API 26–34 system night mode | Keep navigation controls visible against a dark navigation bar; preserve the light page and dark status icons. |
+| API 27–34 system night mode | Keep navigation controls visible against a dark navigation bar; preserve the light page and dark status icons. |
 
 #### 5. Good / base / bad cases
 
-Good: an API 35 or API 36 gesture returns from hidden features to settings root. Base: an API 30 Back event follows the same transition. Bad: treating the dependency's API 26 minimum as proof of a working API 26 framework or device, or globally suppressing `NewApi` instead of guarding the runtime boundary.
+Good: an API 35 or API 36 gesture returns from hidden features to settings root. Base: an API 30 Back event follows the same transition. Bad: treating the dependency's lower declared API 26 minimum as proof of a working framework or device at our API 27 minimum, or globally suppressing `NewApi` instead of guarding the runtime boundary.
 
 #### 6. Tests required
 
-Run `lintDebug`, `testDebugUnitTest`, and `assembleDebug`; inspect the generated APK's minSdk and packaged module metadata. Exercise the intro and settings pages in portrait and landscape where a cutout or side navigation bar is available, including system-bar contrast, repeated inset dispatch, large fonts, and settings Back. Verify module startup plus the changed host path on the target host. Record untested API versions, cutout devices, hot reload, and individual hook paths explicitly; an Android 16 edge-gesture result does not prove all predictive animations or API 26–29 compatibility.
+Run `lintDebug`, `testDebugUnitTest`, and `assembleDebug`; inspect the generated APK's minSdk and packaged module metadata. Exercise the intro and settings pages in portrait and landscape where a cutout or side navigation bar is available, including system-bar contrast, repeated inset dispatch, large fonts, and settings Back. Verify module startup plus the changed host path on the target host. Record untested API versions, cutout devices, hot reload, and individual hook paths explicitly; an Android 16 edge-gesture result does not prove all predictive animations or API 27–29 compatibility.
 
 #### 7. Wrong vs correct
 
@@ -195,7 +195,7 @@ Use this contract when changing the `block_update_enabled` switch or its hook fo
 
 #### 3. Contracts
 
-The hook runs only in the target package's main process, version code `8230800` / version name `3.20.4`, on the app's supported Android 8.0 or newer. If the setting is unavailable, it leaves the host method in control. Once a hook instance reads `false`, that instance stays disabled for its lifetime. The settings page says to restart the host and reports when synchronization is unconfirmed; hot reload may create another instance and was not separately verified. Register the optional recovery-method hook independently of the ordinary update hooks: when the setting is enabled, skip only that method; otherwise leave it in control. Do not disable the Provider or block Play globally as part of the module implementation.
+The hook runs only in the target package's main process, version code `8230800` / version name `3.20.4`, on the app's supported Android 8.1 or newer. If the setting is unavailable, it leaves the host method in control. Once a hook instance reads `false`, that instance stays disabled for its lifetime. The settings page says to restart the host and reports when synchronization is unconfirmed; hot reload may create another instance and was not separately verified. Register the optional recovery-method hook independently of the ordinary update hooks: when the setting is enabled, skip only that method; otherwise leave it in control. Do not disable the Provider or block Play globally as part of the module implementation.
 
 #### 4. Validation and error matrix
 
