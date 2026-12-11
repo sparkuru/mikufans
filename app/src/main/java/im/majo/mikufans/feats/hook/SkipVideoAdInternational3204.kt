@@ -27,7 +27,7 @@ internal class SkipVideoAdInternational3204 private constructor(
         val aid = (aidMethod.invoke(params) as? Long)?.takeIf { it > 0 } ?: return null
         val cid = (cidMethod.invoke(params) as? Long)?.takeIf { it > 0 } ?: return null
         val identity = SkipVideoAdState.resolveVideoIdentity(null, cid, aid) ?: return null
-        Snapshot(identity, core)
+        Snapshot(identity, core, aid = aid, cid = cid)
     }.getOrNull()
 
     fun currentPosition(controller: Any): Long? = runCatching {
@@ -41,7 +41,12 @@ internal class SkipVideoAdInternational3204 private constructor(
         true
     }.getOrDefault(false)
 
-    data class Snapshot(val identity: SkipVideoAdState.VideoIdentity, val controller: Any)
+    data class Snapshot(
+        val identity: SkipVideoAdState.VideoIdentity,
+        val controller: Any,
+        val aid: Long = 0L,
+        val cid: Long = 0L,
+    )
 
     companion object {
         private const val WIDGET = "com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3"

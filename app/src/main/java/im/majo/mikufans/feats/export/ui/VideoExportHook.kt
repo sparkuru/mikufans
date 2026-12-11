@@ -15,6 +15,7 @@ import im.majo.mikufans.feats.export.ExportEngine
 import im.majo.mikufans.feats.export.ExportInterruptResult
 import im.majo.mikufans.feats.from
 import im.majo.mikufans.feats.getObjectField
+import im.majo.mikufans.feats.hook.SkipVideoAdInternational3204
 import im.majo.mikufans.feats.hookAfter
 import java.lang.ref.WeakReference
 import java.util.Collections
@@ -44,6 +45,14 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
     @Volatile
     private var identityReader: ArchiveIdentity? = null
+
+    /**
+     * Reads the part the player is actually on. The archive repository keeps the first
+     * part's cid even after an in-page part switch, so the playing part must come from
+     * the player context; the repository stays the fallback when no player exists yet.
+     */
+    @Volatile
+    private var playerIdentity: SkipVideoAdInternational3204? = null
 
     @Volatile
     private var flow: ExportFlow? = null
@@ -83,6 +92,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
             return
         }
         identityReader = reader
+        playerIdentity = SkipVideoAdInternational3204.resolve(classLoader)
         flow = ExportFlow(env, mainHandler)
         runCatching {
             constructor.isAccessible = true
@@ -136,6 +146,33 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
             .onFailure { error ->
                 log("VideoExport lifecycle registration failed", error)
             }
+    }
+
+    /**
+     * The playing part's aid/cid, or null when no player is present yet.
+     *
+     * The host's archive repository keeps the first part's identity after an in-page
+     * switch, so only the player context can say which part is on screen now. The seek
+     * widget is already part of the player controls; reading it is passive.
+     */
+    private fun currentPartIdentity(activity: Activity): Pair<Long, Long>? {
+        val widgetType = PLAYER_SEEK_WIDGET.from(classLoader) ?: return null
+        val widget = findViewOfType(activity.window?.decorView, widgetType) ?: return null
+        val helper = playerIdentity ?: return null
+        val snapshot = helper.snapshot(widget) ?: return null
+        if (snapshot.aid <= 0L || snapshot.cid <= 0L) return null
+        return snapshot.aid to snapshot.cid
+    }
+
+    private fun findViewOfType(view: View?, type: Class<*>): Any? {
+        if (view == null) return null
+        if (type.isInstance(view)) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findViewOfType(view.getChildAt(index), type)?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun isSupportedVersion(): Boolean {
@@ -237,11 +274,16 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
             return
         }
         val service = menuServices[activity]?.get()
-        val identity = service?.let { current -> identityReader?.read(current) }
-        if (identity == null) {
+        val repositoryIdentity = service?.let { current -> identityReader?.read(current) }
+        if (repositoryIdentity == null) {
             toast(ExportMessages.IDENTITY_UNAVAILABLE)
             return
         }
+        // The archive repository is a snapshot of the video's first part; the player
+        // knows the part that is actually on screen after a switch.
+        val identity = currentPartIdentity(activity)
+            ?.let { (aid, cid) -> repositoryIdentity.copy(aid = aid, cid = cid) }
+            ?: repositoryIdentity
         flow?.showExportMenu(activity, identity)
     }
 
@@ -278,6 +320,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         const val ACTIVITY_FIELD = "b"
         const val REPOSITORY_FIELD = "d"
         const val OVERFLOW_ID_NAME = "toolbar_action_overflow"
+        const val PLAYER_SEEK_WIDGET = "com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3"
         const val FALLBACK_ENTRY_SIZE_DP = 32
         const val MAX_INSTALL_ATTEMPTS = 40
         const val INSTALL_RETRY_MS = 150L
