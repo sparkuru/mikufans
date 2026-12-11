@@ -108,3 +108,39 @@ libxposed 的宿主侧代码运行在目标应用进程中，可使用该进程�
 
 - `ExportEntryView` 不再固定 48dp：优先取相邻「更多操作」按钮的实测尺寸（无则 32dp 兜底），图标 24dp 居中，内边距由尺寸推算；颜色与 selectable 背景继续取宿主主题。
 - 保持 `content-desc`、可点击/可聚焦与 48dp 最小触控要求的取舍说明（用户选择与宿主一致优先）。
+
+## 2026-12-11 实机反馈修订（四项）
+
+证据见 [UI 反馈调查](research/ui-feedback-2026-12-11.md)。
+
+### 1. 后台运行
+
+- `ExportJobRunner.ProgressDialog` 增加 neutral 按钮「后台运行」：`monitor.detach(this)` 后 `close()`，不设置取消标志；`onCancel`（返回键／外部点击）走同一收起路径，取消只由 negative 按钮触发。
+- 收起后 `ExportJobRunner` 标记 `backgrounded=true` 并调用新的 `ExportNotification`（宿主进程内、宿主包身份）：
+  - 仅当通知被系统允许时发布：`NotificationManager.areNotificationsEnabled()`，Android 13+ 还需 `POST_NOTIFICATIONS` 已授予；否则静默跳过，功能仍可用。
+  - API 26+ 创建低重要性渠道「视频导出」；进行中使用 ongoing 进度通知，百分比来自 `ExportJobMonitor` 的节流快照（未知时 indeterminate）。
+  - 小图标用模块矢量 drawable 渲染成 Bitmap 后 `Icon.createWithBitmap`，避免借用宿主资源 id；点击通知通过 `bilibili://video/<bvid>` 回到原视频页，页面 resume 后既有 `attach` 逻辑重新显示对话框。
+  - 任务结束：取消 ongoing 通知；若当时处于后台则发布完成／失败／取消结果通知（autoCancel）。前台有对话框时只保留 Toast，避免双重提示。
+- 重新 `attach` 对话框时取消 ongoing 通知（`backgrounded=false`）；页面 stop 导致的自动 detach 也视为后台并保留通知。
+- 不改任务线程、唤醒锁、持久化状态和单任务互斥。
+
+### 2. 文件名前缀
+
+- `ExportIdentity` 增加 `ownerName: String`；`ArchiveIdentity.read` 通过已确认的路径读取并严格校验类名：
+  `view.a` 字节码字段 `b`（`ViewReply`）→ `getOwner()` → `getTitle()`。
+  任一环节缺失、类型不符或为空则 `ownerName=""`，不猜测其他字段。
+- `ExportMessages.suggestedFileName(videoTitle, partTitle, page, ownerName = "")`：分别清理昵称与主体名；昵称非空时输出 `【昵称】主体.mp4`，否则维持现状。昵称限长小于主体，最终仍保留 `.mp4`。
+- `ExportFlow` 的直接下载与缓存导出都传入 `identity.ownerName`；分 P 选择不影响前缀。
+
+### 3. 评论区隐藏入口
+
+- `VideoExportHook` 在入口安装成功后，对详情页 decor 注册 `ViewTreeObserver.OnGlobalLayoutListener`；回调中按宿主资源名查找 `comment_container`（确认）与 `comment_bottom_sheet`（防御），任一是 `isShown` 时把入口设为 `GONE`，否则 `VISIBLE`。
+- 监听器随 Activity 销毁移除，入口视图本身不重建；隐藏期间任务与对话框状态不变。
+- 不 hook 评论 Fragment／页签，避免耦合宿主页面实现。
+
+### 4. 原生入口对齐
+
+- `addEntryView` 改为插在「更多操作」之前（`indexOfChild(overflow)`），保证 overflow 仍是原生最右项。
+- 新入口是 `ImageView`（非固定尺寸）：复制邻居的 `LayoutParams`（宽高、weight、gravity、margins），`scaleType`、padding、`background`（constantState 复制，含按压态）与 `imageTintList` 均优先取邻居，缺失时才回退主题解析。
+- 模块图标仍是 24dp 矢量；`scaleType=CENTER` 时由原生 40dp 容器居中，不再自行推导 padding。模块资源不可用时回退为同参数的文本按钮。
+- 移除仅服务于旧尺寸推导的 `exportEntrySize`／`exportEntryIconPadding` 及其单测，改由设备实测核对对齐。

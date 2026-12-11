@@ -51,3 +51,18 @@
 3. **直接下载回退链**（#2）：`DirectMediaResolver` 的可回退拒绝集合、缓存兜底接入、来源标记与完成文案、全失败错误码；补「宿主无轨道→公开源」「公开源失败→缓存匹配」「CID 不匹配不串用」「DRM 仍硬拒绝」等单测。
 4. **入口按钮尺寸**（#4）：`ExportEntryView` 取相邻按钮尺寸并居中图标；补布局尺寸单测（若现有测试框架可覆盖）。
 5. **验证**：`./hako env JAVA_TOOL_OPTIONS=-Duser.home=/app/.devhome gradle --offline --no-daemon lintDebug assembleDebug assembleDebugAndroidTest testDebugUnitTest`；设备上验证 BV1mqkezPECV 可下载、开关关闭后入口消失、协调开关提示改为重启生效、按钮与宿主图标等高；完成后恢复现场并记录证据。
+
+## 2026-12-11 反馈修订的实施顺序
+
+证据与宿主结构见 `research/ui-feedback-2026-12-11.md`；设备优先使用 `product:xagapro`。
+
+1. **原生入口对齐**：`ExportEntryView` 改为复制邻居 `LayoutParams`／背景／tint／scaleType，`VideoExportHook` 插到 overflow 之前；删除旧尺寸推导函数与 `ExportEntrySizeTest`。
+2. **评论区隐藏**：入口安装后注册 `OnGlobalLayoutListener`，按 `comment_container`／`comment_bottom_sheet` 的 `isShown` 切换入口可见性，Activity 销毁时移除监听。
+3. **文件名前缀**：`ExportIdentity.ownerName` 读取 `view.a.b → ViewReply.getOwner() → Owner.getTitle()` 并校验类型；`suggestedFileName` 增加可选前缀参数并在两条来源传入；补前缀／空昵称／非法字符／限长单测。
+4. **后台运行**：进度对话框加「后台运行」neutral 按钮，返回键也收起而非取消；新增 `ExportNotification`（权限检查、渠道、进度、结果、点击回到视频页）；attach 时撤下 ongoing 通知；无法通知时不报错。
+5. **验证**：先跑聚焦单测与 `lintDebug assembleDebug`；在 xagapro 上安装当前构建，验证：
+   - 入口在「更多」左侧，与原生按钮同尺寸／同背景／对齐；
+   - 切到「评论」页签入口隐藏，切回简介恢复；
+   - 建议文件名为 `【UP主昵称】…mp4`；
+   - 开始任务后点「后台运行」，可以继续浏览，通知（若允许）显示进度，回入口可重新打开并取消，完成时有结果提示。
+   若设备或宿主现场无法安全复现，记录未覆盖项并恢复现场。
