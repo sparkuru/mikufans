@@ -451,3 +451,27 @@ Restore the follower and following page with scoped main-process routing and a g
 ### Next Steps
 
 - 按需继续维护，注意远端写入非原子且真实云文件和其他 Android 版本尚未实测。
+
+
+## Session 14: 视频导出：后台运行、文件名前缀、评论区隐藏、原生入口
+<!-- trellis-session: v=2 fp=fd7d0bfd1e70f5a2 -->
+
+**Date**: 2026-12-11
+**Task**: 视频导出：后台运行、文件名前缀、评论区隐藏、原生入口
+**Branch**: `magical-mirai`
+
+### Summary
+
+按 2026-12-11 实机反馈完成四项修订：进度对话框可后台运行（返回键同样只收起，取消仅显式触发），系统允许时提供进度/结果通知；建议文件名加【UP主昵称】前缀并在读取失败时回退；评论区显示时隐藏工具栏入口；入口移到“更多操作”左侧并完整复制原生按钮的尺寸、边距、背景、tint 与缩放。survey 证据见 research/ui-feedback-2026-12-11.md。验证：lintDebug assembleDebug testDebugUnitTest 通过（300 项单测 0 失败）；xagapro (Android 15) 实测入口对齐、评论区切换、文件名前缀、后台继续写出 8 MB MP4 及结果通知。未直接覆盖：ongoing 进度通知、attach 后撤销、通知深链点击、产物解码。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `51cfea4` | feat: match the native toolbar and keep exports running in the background |
+| `58cab68` | docs(spec): capture host UI injection and background export lessons |
+| `0edef16` | chore: record the 2026-12-11 export feedback and refresh the roadmap |
+
+### Status
+
+[OK] **Completed**

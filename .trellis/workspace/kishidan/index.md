@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 13
-- **Last Active**: 2026-12-09
+- **Total Sessions**: 14
+- **Last Active**: 2026-12-11
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~453 | Active |
+| `journal-1.md` | ~477 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 14 | 2026-12-11 | 视频导出：后台运行、文件名前缀、评论区隐藏、原生入口 | `51cfea4`, `58cab68`, `0edef16` | `magical-mirai` |
 | 13 | 2026-12-09 | 配置导入导出与中断恢复 | `8c68e7b1472404bb9b3dad4ac0add67801020893` | `magical-mirai` |
 | 12 | 2026-12-07 | Fix follower list compatibility | `91afc480d8c4a97be03738b9931e5919d0628f46` | `magical-mirai` |
 | 11 | 2026-12-07 | Fix Play recovery update redirect | `b5ec5585b37439429bcdfd4fe00cf720069ec3c5` | `magical-mirai` |
