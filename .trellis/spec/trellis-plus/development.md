@@ -26,6 +26,20 @@ For a configuration change, inspect the real consumer and ignore rules, preserve
 
 For any new previewable service, first document its own start/stop, readiness, configuration, listener and published addresses, and test it using a project-owned lifecycle. Do not expose ports, rewrite existing configuration, or assume host accessibility without evidence.
 
+## Releasing
+
+Publish only from an agent session using the `release-this-dist` skill. The former `release.sh` helper was deleted on purpose (commit `fe5daed`); do not restore it, copy it back from history, or add a replacement script. Treat a release as an agent-run sequence: read-only checks, a local build with signing evidence, review of the notes, then separately authorized remote operations.
+
+The version is not stored by hand. `releaseName` in `gradle.properties` plus `git rev-list --count HEAD` produces `versionName = v<releaseName>-<count>` and `versionCode = <count>`, so the tag, the APK name, and the version always follow the release commit. Create an annotated tag at that exact commit and push only `refs/tags/<tag>`; never force-push or push branches as part of a release.
+
+Build with `./hako gradle --no-daemon :app:assembleRelease`. `keystore.properties` may name signing files as container paths under `/app/...`, so a host-relative `signing/` path in the file is not a defect; verify the file exists through the `/app` mapping. Run the JVM tests first and record their real count. `dist/<tag>/` is ignored: keep the APK, `SHA256SUMS`, `LICENSE.txt`, notes, and metadata there for review and recovery.
+
+Verify the built APK before offering it: `aapt dump badging` for package, `versionCode`, `versionName`, and the current minimum SDK; `apksigner verify --verbose --print-certs` for a v2 signature, exactly one signer, and a certificate matching `signing/release-cert.sha256`; the presence of `META-INF/xposed/{java_init.list,module.prop,scope.list}`; and `sha256sum -c SHA256SUMS`. Re-check that the asserted minimum SDK still matches `app/build.gradle.kts`; a stale assertion (for example a leftover API 26 check after the API 27 raise) aborts the build and must be corrected, not bypassed.
+
+Release notes follow the published format: Chinese change sections plus a compatibility/installation block and an asset list with the APK digest, signer digest, and source commit. State the current minimum Android version and the known feature limitations; do not carry over claims that a previous release no longer supports. Changing the minimum SDK is user-visible and belongs in the upgrade section.
+
+There is no CI workflow, so no job creates or publishes a release. Push the tag, read it back, and confirm the peeled commit equals the build commit. Create the release as a draft, upload only the reviewed assets, and compare every remote digest with the local hash, including a fresh download when a digest is unavailable. Publishing (`draft=false`, `latest` designation) needs its own explicit approval after that verification; GitHub tags are public as soon as they are pushed, so never push a tag whose release is not yet approved. When `gh` is absent, the REST API with the stored GitHub credential is an acceptable path; never print the token.
+
 ## Device validation notes
 
 These are observations from real host testing; re-check them on each device and host version.

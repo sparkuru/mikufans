@@ -18,7 +18,7 @@
 
 - mode: guided
 - serial authorization: none
-- current task: `.trellis/tasks/12-09-video-export-download/` (`in_progress`)
+- current task: none (the video export task was archived in commit `4584c3e`; its unverified cases remain open evidence, not an active task)
 - next pulse: on a project-relevant request
 
 ## Work and evidence
@@ -39,6 +39,7 @@
 | Android Lint backlog | complete | `.trellis/tasks/archive/2026-11/11-27-fix-android-lint/` records the baseline of 79 errors and 48 warnings, the Android 8.0 / API 26 and libxposed API 102+ minimums, work commit `91247d8`, a passing debug build and 18 tests, Lint with 0 errors and 12 documented warnings, and Android 11 regression evidence for the final APK. The user accepted the documented coverage limits; API 26–29, an Android 8.0 framework providing libxposed API 102, and authorized host Provider access remain unverified. |
 | BBZQ to mikufans rebrand | complete | `.trellis/tasks/archive/2026-11/11-27-rebrand-bbzq-to-mikufans/` records the approved logo, work commit `385cb54`, and verification. Debug and release-name builds pass; the release check uses debug signing. Android 11, 15, and 16 checks cover same-signature updates and visible branding; Android 11 also verifies the host settings entry. The user authorized proceeding after review of the small icon and recorded limitations, including untested share targets and API 26–29. |
 | Play recovery update redirect | complete | `.trellis/tasks/archive/2026-12/12-07-fix-play-recovery-update/verification.md` records work commit `b5ec558`, 64 JVM tests, 42 Android regression cases, Lint, and a successful Android 15 startup interception. Android 11 provided the enabled/disabled recovery-path comparison; the user accepted the documented phone setting-service and device-coverage limits. |
+| v1.0.3-211 release | published | Released from commit `66c46e2` on 2026-12-11 through the agent release flow, after 300 JVM tests passed and the signed APK was checked for package, version, API 27 minimum, single v2 signer matching `signing/release-cert.sha256`, module files, and checksums. The tag was read back to the same commit, and all three assets matched their digests after upload. Published as a stable, latest release with draft-first review; the notes state the export feature's unverified cases. `release.sh` stays deleted: releases run through the agent and the `release-this-dist` skill. |
 
 The bootstrap debug build, current-session policy loading, archive commit, and isolated delivery snapshot passed; CI behavior was not verified. The update task has a debug build, focused tests, and a controlled forced-update device comparison; its archived research record retains the Lint baseline, preference synchronization edge cases, and unverified host paths.
 
