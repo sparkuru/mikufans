@@ -2,11 +2,13 @@ package im.majo.mikufans.feats.export.ui
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.Toast
 import im.majo.mikufans.ModuleSettings
 import im.majo.mikufans.feats.BaseRoamingHook
@@ -42,6 +44,14 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
     /** Per-page service instances so split-screen pages never share an identity. */
     private val menuServices: MutableMap<Activity, WeakReference<Any>> =
         Collections.synchronizedMap(WeakHashMap<Activity, WeakReference<Any>>())
+
+    /**
+     * Per-page comment-area watchers. The listener holds only weak references, and the
+     * entry is removed when its page is destroyed, so a rebuilt page cannot leak the
+     * previous decor.
+     */
+    private val commentWatchers: MutableMap<Activity, CommentWatcher> =
+        Collections.synchronizedMap(WeakHashMap<Activity, CommentWatcher>())
 
     @Volatile
     private var identityReader: ArchiveIdentity? = null
@@ -139,6 +149,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
             override fun onActivityDestroyed(activity: Activity) {
                 if (activity.javaClass.name != DETAILS_ACTIVITY) return
                 runCatching { flow?.detachProgress(activity) }
+                removeCommentWatcher(activity)
             }
         }
         runCatching { application.registerActivityLifecycleCallbacks(callbacks) }
@@ -253,17 +264,90 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val parent = overflow.parent as? ViewGroup ?: return false
         if (parent.findViewWithTag<View>(EXPORT_ENTRY_TAG) != null) return true
 
-        val size = exportEntrySize(
-            neighborWidth = overflow.width.takeIf { it > 0 } ?: overflow.measuredWidth,
-            neighborHeight = overflow.height.takeIf { it > 0 } ?: overflow.measuredHeight,
-            fallback = dp(activity, FALLBACK_ENTRY_SIZE_DP),
-        )
-        val view = buildExportEntryView(activity, env, size) { openExportMenu(activity) }
+        val view = buildExportEntryView(activity, env, overflow) { openExportMenu(activity) }
         view ?: return false
-        val index = parent.indexOfChild(overflow) + 1
-        parent.addView(view, index, ViewGroup.LayoutParams(size, size))
+        // The host keeps its overflow action rightmost; the module entry goes before it.
+        val overflowIndex = parent.indexOfChild(overflow)
+        val index = if (overflowIndex >= 0) overflowIndex else parent.childCount
+        parent.addView(view, index)
+        registerCommentWatcher(activity, root, view)
         return true
     }
+
+    /**
+     * Watches the details page for the host comment area.
+     *
+     * The host shows its comments in `comment_container` (observed) or a bottom sheet
+     * (defensive); while either is on screen the export entry is hidden, and showing
+     * the intro or video content restores it. Both layout and scroll changes are
+     * observed: switching back to a cached pager page only scrolls the ViewPager and
+     * does not run a fresh layout. Only the entry's visibility changes: a running task
+     * and its dialog are untouched. The listeners are removed with the page in
+     * [removeCommentWatcher].
+     */
+    private fun registerCommentWatcher(activity: Activity, root: View, entry: View) {
+        // A rebuilt toolbar produces a new entry for the same page; replace the old
+        // watcher so visibility updates reach the view that is actually attached.
+        removeCommentWatcher(activity)
+        val observer = root.viewTreeObserver
+        if (!observer.isAlive) return
+        val activityRef = WeakReference(activity)
+        val rootRef = WeakReference(root)
+        val entryRef = WeakReference(entry)
+        val update = {
+            val currentActivity = activityRef.get()
+            val currentRoot = rootRef.get()
+            val currentEntry = entryRef.get()
+            if (currentActivity != null && currentRoot != null && currentEntry != null) {
+                updateEntryVisibility(currentActivity, currentRoot, currentEntry)
+            }
+        }
+        val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { update() }
+        val scrollListener = ViewTreeObserver.OnScrollChangedListener { update() }
+        observer.addOnGlobalLayoutListener(layoutListener)
+        observer.addOnScrollChangedListener(scrollListener)
+        commentWatchers[activity] = CommentWatcher(rootRef, layoutListener, scrollListener)
+        update()
+    }
+
+    private fun updateEntryVisibility(activity: Activity, root: View, entry: View) {
+        val commentShown = COMMENT_CONTAINER_IDS.any { name ->
+            val id = root.resources.getIdentifier(name, "id", activity.packageName)
+            id != 0 && isOnScreen(root.findViewById(id))
+        }
+        entry.visibility = if (commentShown) View.GONE else View.VISIBLE
+    }
+
+    /**
+     * Whether [view] is actually on screen.
+     *
+     * `isShown` alone is not enough: the comment page stays attached and visible
+     * inside the host ViewPager while the intro tab is selected, so it would hide the
+     * entry permanently. The global visible rect is empty for an off-screen pager page
+     * or a collapsed bottom sheet.
+     */
+    private fun isOnScreen(view: View?): Boolean {
+        if (view == null || !view.isShown) return false
+        val rect = Rect()
+        return view.getGlobalVisibleRect(rect) && !rect.isEmpty
+    }
+
+    private fun removeCommentWatcher(activity: Activity) {
+        val watcher = commentWatchers.remove(activity) ?: return
+        val root = watcher.root.get() ?: return
+        runCatching {
+            val observer = root.viewTreeObserver
+            if (!observer.isAlive) return@runCatching
+            observer.removeOnGlobalLayoutListener(watcher.layoutListener)
+            observer.removeOnScrollChangedListener(watcher.scrollListener)
+        }
+    }
+
+    private class CommentWatcher(
+        val root: WeakReference<View>,
+        val layoutListener: ViewTreeObserver.OnGlobalLayoutListener,
+        val scrollListener: ViewTreeObserver.OnScrollChangedListener,
+    )
 
     private fun openExportMenu(activity: Activity) {
         if (!isActivityAlive(activity)) return
@@ -294,6 +378,9 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private fun reportLeftoverState() {
         if (!leftoverReported.compareAndSet(false, true)) return
         if (ExportJobs.isRunning()) return
+        // A backgrounded job killed with the host leaves its ongoing notification
+        // behind; no job runs now, so remove it before the stale-state notice.
+        ExportNotification.cancelStale(env.hostContext)
         Thread({
             val result = runCatching {
                 ExportEngine.stateStore(env.hostContext).markInterrupted(System.currentTimeMillis())
@@ -321,7 +408,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         const val REPOSITORY_FIELD = "d"
         const val OVERFLOW_ID_NAME = "toolbar_action_overflow"
         const val PLAYER_SEEK_WIDGET = "com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3"
-        const val FALLBACK_ENTRY_SIZE_DP = 32
+        val COMMENT_CONTAINER_IDS = listOf("comment_container", "comment_bottom_sheet")
         const val MAX_INSTALL_ATTEMPTS = 40
         const val INSTALL_RETRY_MS = 150L
     }

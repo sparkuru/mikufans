@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
 import android.content.Context
+import android.content.res.Resources
 import android.net.Uri
 import android.os.Handler
 import android.os.PowerManager
@@ -44,9 +45,21 @@ internal class ExportJobRunner(
     private val context: Context,
     private val mainHandler: Handler,
     private val logger: (String, Throwable?) -> Unit,
+    moduleResources: Resources?,
 ) {
     private val cancelRequested = AtomicBoolean(false)
     private val monitor = ExportJobMonitor()
+    private val notification = ExportNotification(context, moduleResources)
+
+    /**
+     * True while no dialog is bound and the job reports through its notification.
+     * Every access is on the main thread.
+     */
+    private var backgrounded = false
+
+    /** Identity of the running job for the notification's return link. */
+    private var currentBvid = ""
+    private var currentJob = 0
 
     /**
      * Dialogs by page. Every access runs on the main thread (`attach`, `detach`,
@@ -66,13 +79,21 @@ internal class ExportJobRunner(
             return false
         }
         cancelRequested.set(false)
+        backgrounded = false
+        currentBvid = task.bvid
+        notification.cancelProgress()
         return try {
             val runningSession = ExportEngine.createSession(context, logger)
             session = runningSession
             val job = monitor.begin(ExportProgressSnapshot(ExportStage.PREPARING, null, cancellable = true))
+            currentJob = job
             // Per job, so a stale sample cannot change the throttle state of the next job.
             val publishedPercent = AtomicInteger(Int.MIN_VALUE)
-            attach(activity)
+            if (!attach(activity)) {
+                // No dialog could be bound (dead page or failed dialog): the background
+                // notification is then the only progress channel for this job.
+                enterBackground(ExportProgressSnapshot(ExportStage.PREPARING, null, cancellable = true))
+            }
             Thread({
                 val wakeLock = acquireWakeLock()
                 var result: ExportResult = ExportResult.Failure(
@@ -122,10 +143,12 @@ internal class ExportJobRunner(
         if (!monitor.isActive()) return false
         val existing = attachments[activity]
         if (existing != null) {
-            return runCatching { monitor.attach(existing) }.getOrElse { error ->
+            val rebound = runCatching { monitor.attach(existing) }.getOrElse { error ->
                 logger("video export progress rebind failed: ${error.javaClass.simpleName}", null)
                 false
             }
+            if (rebound) enterForeground()
+            return rebound
         }
         val dialog = createProgressDialog(activity) ?: return false
         val attached = runCatching { monitor.attach(dialog) }.getOrElse { error ->
@@ -137,7 +160,23 @@ internal class ExportJobRunner(
             return false
         }
         attachments[activity] = dialog
+        enterForeground()
         return true
+    }
+
+    /** A visible dialog replaces the background notification. */
+    private fun enterForeground() {
+        backgrounded = false
+        notification.cancelProgress()
+    }
+
+    /** The dialog was collapsed or its page left; keep progress in the notification. */
+    private fun enterBackground(snapshot: ExportProgressSnapshot?) {
+        backgrounded = true
+        notification.showProgress(
+            snapshot ?: ExportProgressSnapshot(ExportStage.PREPARING, null, cancellable = true),
+            currentBvid,
+        )
     }
 
     /**
@@ -149,8 +188,10 @@ internal class ExportJobRunner(
     fun detach(activity: Activity?) {
         val page = activity ?: return
         val dialog = attachments.remove(page) ?: return
+        val snapshot = dialog.lastSnapshot
         monitor.detach(dialog)
         dialog.close()
+        if (monitor.isActive()) enterBackground(snapshot)
     }
 
     private fun runJob(task: ExportTask, uri: Uri, job: Int, publishedPercent: AtomicInteger): ExportResult {
@@ -190,8 +231,11 @@ internal class ExportJobRunner(
         val dialog = hostDialog(activity)
             .setTitle(ExportMessages.PROGRESS_TITLE)
             .setView(layout)
+            .setNeutralButton(ExportMessages.BACKGROUND) { _, _ -> progressDialog.backgroundFromUser() }
             .setNegativeButton(ExportMessages.CANCEL) { _, _ -> progressDialog.cancelFromUser() }
-            .setOnCancelListener { progressDialog.cancelFromUser() }
+            // Back or an outside tap collapses the dialog; only the explicit cancel
+            // button may stop the job.
+            .setOnCancelListener { progressDialog.backgroundFromUser() }
             .create()
         progressDialog = ProgressDialog(WeakReference(activity), dialog, bar, text)
         dialog.show()
@@ -217,7 +261,9 @@ internal class ExportJobRunner(
             // The monitor drops this when its job ended or a newer job replaced it, so a
             // late sample cannot reopen a dialog or move the next job backwards. A
             // reattached dialog renders the current snapshot on attach.
-            monitor.publish(job, ExportProgressSnapshot(ExportStage.TRANSFERRING, percent, cancellable = true))
+            val snapshot = ExportProgressSnapshot(ExportStage.TRANSFERRING, percent, cancellable = true)
+            monitor.publish(job, snapshot)
+            if (backgrounded && job == currentJob) notification.showProgress(snapshot, currentBvid)
         }
     }
 
@@ -225,7 +271,14 @@ internal class ExportJobRunner(
         monitor.finish()
         attachments.clear()
         ExportJobs.end()
-        toast(ExportMessages.resultMessage(result))
+        val wasBackgrounded = backgrounded
+        backgrounded = false
+        val message = ExportMessages.resultMessage(result)
+        // A backgrounded job reports through the notification; the toast is the fallback
+        // when notifications are unavailable, so the result is never lost.
+        if (wasBackgrounded && notification.showResult(message, currentBvid)) return
+        notification.cancelProgress()
+        toast(message)
     }
 
     /** Releases a job that never started, without reporting a result it never produced. */
@@ -234,6 +287,8 @@ internal class ExportJobRunner(
         monitor.finish()
         attachments.clear()
         ExportJobs.end()
+        backgrounded = false
+        notification.cancelProgress()
     }
 
     private fun removeAttachment(dialog: ProgressDialog) {
@@ -275,6 +330,10 @@ internal class ExportJobRunner(
         private val closed = AtomicBoolean(false)
         private var callbacks: Application.ActivityLifecycleCallbacks? = null
 
+        /** Latest rendered progress, so collapsing can post an accurate notification. */
+        var lastSnapshot: ExportProgressSnapshot? = null
+            private set
+
         override fun show(snapshot: ExportProgressSnapshot) {
             render(snapshot)
             observePageGone()
@@ -286,6 +345,7 @@ internal class ExportJobRunner(
 
         private fun render(snapshot: ExportProgressSnapshot) {
             if (closed.get() || !dialog.isShowing) return
+            lastSnapshot = snapshot
             runCatching {
                 dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = snapshot.cancellable
             }
@@ -305,6 +365,14 @@ internal class ExportJobRunner(
             requestCancel()
             monitor.detach(this)
             close()
+        }
+
+        /** Hides the dialog while the job keeps running and reports through a notification. */
+        fun backgroundFromUser() {
+            if (closed.get()) return
+            monitor.detach(this)
+            close()
+            enterBackground(lastSnapshot)
         }
 
         override fun close() {

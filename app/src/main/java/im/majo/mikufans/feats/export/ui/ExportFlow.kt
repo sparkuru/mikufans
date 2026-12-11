@@ -33,6 +33,7 @@ internal class ExportFlow(
         env.hostContext,
         mainHandler,
         { message, error -> env.log(message, error) },
+        moduleResources(env),
     )
     private val listingRequested = AtomicBoolean(false)
 
@@ -111,13 +112,16 @@ internal class ExportFlow(
                 env.log("video export direct check failed: ${error.javaClass.simpleName}", null)
                 null
             }
-            mainHandler.post { showDirectPreparation(activityRef.get(), task, preparation) }
+            mainHandler.post {
+                showDirectPreparation(activityRef.get(), task, identity.ownerName, preparation)
+            }
         }, "mikufans-export-direct").start()
     }
 
     private fun showDirectPreparation(
         activity: Activity?,
         task: ExportTask,
+        ownerName: String,
         preparation: DirectMediaResolver.Preparation?,
     ) {
         if (activity == null || !isActivityAlive(activity)) return
@@ -127,14 +131,14 @@ internal class ExportFlow(
             }
 
             preparation is DirectMediaResolver.Preparation.Ready -> {
-                confirmDirectDownload(activity, task)
+                confirmDirectDownload(activity, task, ownerName)
             }
 
             else -> showMessageDialog(activity, ExportMessages.errorMessage(ExportErrorCode.DOWNLOAD_FAILED))
         }
     }
 
-    private fun confirmDirectDownload(activity: Activity, task: ExportTask) {
+    private fun confirmDirectDownload(activity: Activity, task: ExportTask, ownerName: String) {
         runCatching {
             hostDialog(activity)
                 .setTitle(ExportMessages.DIALOG_TITLE)
@@ -143,7 +147,7 @@ internal class ExportFlow(
                     beginTask(
                         activity,
                         task,
-                        ExportMessages.suggestedFileName(task.partTitle, null, task.page),
+                        ExportMessages.suggestedFileName(task.partTitle, null, task.page, ownerName),
                     )
                 }
                 .setNegativeButton(ExportMessages.CANCEL, null)
@@ -258,7 +262,7 @@ internal class ExportFlow(
         beginTask(
             activity,
             task,
-            ExportMessages.suggestedFileName(identity.title, part.partTitle, part.page),
+            ExportMessages.suggestedFileName(identity.title, part.partTitle, part.page, identity.ownerName),
         )
     }
 

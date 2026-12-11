@@ -37,6 +37,11 @@ internal object ExportMessages {
 
     const val PROGRESS_TITLE = "正在导出视频"
     const val PROGRESS_WAITING = "正在准备导出…"
+    const val BACKGROUND = "后台运行"
+
+    /** Notification channel and result title shown under the host package. */
+    const val NOTIFICATION_CHANNEL = "视频导出"
+    const val NOTIFICATION_RESULT_TITLE = "视频导出"
 
     private const val SUCCESS = "导出完成"
     private const val PARTIAL_WARNING = "目标文件可能不完整，请检查或删除。"
@@ -134,32 +139,46 @@ internal object ExportMessages {
     /**
      * Suggested `ACTION_CREATE_DOCUMENT` name: the part title, else the video title,
      * with characters that most document providers reject replaced by `_`.
+     *
+     * A verified [ownerName] is prefixed as `【UP主昵称】`. Nickname and body are cleaned
+     * and bounded separately so a long nickname can never push the `.mp4` suffix away;
+     * a blank nickname keeps the previous naming.
      */
-    fun suggestedFileName(videoTitle: String, partTitle: String?, page: Int): String {
+    fun suggestedFileName(
+        videoTitle: String,
+        partTitle: String?,
+        page: Int,
+        ownerName: String = "",
+    ): String {
         val base = partTitle?.trim()?.takeIf { it.isNotEmpty() }
             ?: videoTitle.trim().takeIf { it.isNotEmpty() }
             ?: "P$page"
-        val cleaned = buildString(base.length) {
-            base.forEach { char ->
-                append(
-                    when {
-                        char.code < 0x20 || char == '\uFFFE' || char == '\uFFFF' -> ' '
-                        char in ILLEGAL_CHARS -> '_'
-                        else -> char
-                    },
-                )
-            }
-        }
-            .replace(WHITESPACE, " ")
-            .trim()
-            .trim('.')
-            .take(MAX_NAME_CHARS)
-            .trimEnd()
-        val safe = cleaned.trimEnd { Character.isHighSurrogate(it) }.ifEmpty { "video" }
-        return "$safe.mp4"
+        val safe = cleanName(base, MAX_NAME_CHARS).ifEmpty { "video" }
+        val owner = cleanName(ownerName, MAX_OWNER_CHARS)
+        return if (owner.isEmpty()) "$safe.mp4" else "【$owner】$safe.mp4"
     }
 
+    /** Replaces provider-hostile characters, collapses whitespace and bounds length. */
+    private fun cleanName(value: String, limit: Int): String = buildString(value.length) {
+        value.forEach { char ->
+            append(
+                when {
+                    char.code < 0x20 || char == '\uFFFE' || char == '\uFFFF' -> ' '
+                    char in ILLEGAL_CHARS -> '_'
+                    else -> char
+                },
+            )
+        }
+    }
+        .replace(WHITESPACE, " ")
+        .trim()
+        .trim('.')
+        .take(limit)
+        .trimEnd()
+        .trimEnd { Character.isHighSurrogate(it) }
+
     private const val MAX_NAME_CHARS = 80
+    private const val MAX_OWNER_CHARS = 24
     private const val PUBLIC_SOURCE_LABEL = "公开来源"
     private const val ILLEGAL_CHARS = "\\/:*?\"<>|"
     private val WHITESPACE = Regex("\\s+")

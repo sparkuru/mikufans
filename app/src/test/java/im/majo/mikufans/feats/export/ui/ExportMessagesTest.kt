@@ -213,4 +213,55 @@ class ExportMessagesTest {
     fun `suggested name removes trailing dots and whitespace`() {
         assertEquals("标题.mp4", ExportMessages.suggestedFileName("标题...  ", null, 1))
     }
+
+    @Test
+    fun `suggested name prefixes the verified owner nickname`() {
+        assertEquals(
+            "【UP主】P2 标题.mp4",
+            ExportMessages.suggestedFileName("视频标题", "P2 标题", 2, "UP主"),
+        )
+    }
+
+    @Test
+    fun `a blank owner nickname keeps the previous naming`() {
+        assertEquals("视频标题.mp4", ExportMessages.suggestedFileName("视频标题", null, 1, ""))
+        assertEquals("视频标题.mp4", ExportMessages.suggestedFileName("视频标题", null, 1, "   "))
+        assertEquals("视频标题.mp4", ExportMessages.suggestedFileName("视频标题", null, 1, "..."))
+    }
+
+    @Test
+    fun `a nickname cut in the middle of a surrogate pair drops the dangling half`() {
+        val name = ExportMessages.suggestedFileName("视频标题", null, 1, "a" + "😀".repeat(20))
+        val owner = name.substringAfter("【").substringBefore("】")
+
+        // 24 code units keep "a" plus eleven whole pairs; the twelfth half is dropped.
+        assertEquals("a" + "😀".repeat(11), owner)
+        assertTrue(name.endsWith("】视频标题.mp4"))
+    }
+
+    @Test
+    fun `the owner prefix is cleaned like the body`() {
+        val name = ExportMessages.suggestedFileName("视频标题", null, 1, "a/b:c")
+
+        assertEquals("【a_b_c】视频标题.mp4", name)
+    }
+
+    @Test
+    fun `an oversized owner nickname is bounded and keeps the mp4 suffix`() {
+        val name = ExportMessages.suggestedFileName("视频标题", null, 1, "昵称".repeat(100))
+
+        assertTrue(name.startsWith("【"))
+        assertTrue(name.endsWith("】视频标题.mp4"))
+        // 24-character nickname cap plus the brackets and the unchanged body.
+        assertTrue(name.length <= 1 + 24 + 1 + 4 + 4)
+    }
+
+    @Test
+    fun `a long body with an owner prefix still ends with mp4`() {
+        val name = ExportMessages.suggestedFileName("长".repeat(500), null, 1, "UP主")
+
+        assertTrue(name.startsWith("【UP主】"))
+        assertTrue(name.endsWith(".mp4"))
+        assertTrue(name.length <= 1 + 24 + 1 + 80 + 4)
+    }
 }
