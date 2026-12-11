@@ -475,3 +475,41 @@ Restore the follower and following page with scoped main-process routing and a g
 ### Status
 
 [OK] **Completed**
+
+
+## Session 15: 发布 v1.0.3-211
+<!-- trellis-session: v=2 fp=3e2453ea3c62dc7f -->
+
+**Date**: 2026-12-11
+**Task**: 发布 v1.0.3-211
+**Branch**: `magical-mirai`
+
+### Summary
+
+按 release-this-dist 流程从 66c46e2 构建并发布正式版 v1.0.3-211：先 draft 核对资产，再经授权公开为 latest。确认发布脚本为特意删除，后续仅由 agent 加 skill 执行发布。
+
+### Main Changes
+
+- 纳入 v1.0.3-185 之后的视频导出/直接下载、设置备份恢复等改动；升级提示把最低版本改为 Android 8.1 (API 27)。
+- 本地 annotated tag v1.0.3-211 指向构建提交，仅推送该 tag；远端 release 先建 draft，上传 APK/SHA256SUMS/LICENSE.txt 并逐项比对 digest 后才公开。
+- 在开发规范中记录仅由 agent 发布的流程，明确不恢复 release.sh，并同步 mainline 的当前任务状态。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fd3801503e91e782b9eb5a7b616b73eec398d1ac` | docs(spec): record the agent-only release process |
+
+### Testing
+
+- [OK] testDebugUnitTest 300 项通过；aapt 与 apksigner 校验包名、versionCode 211、versionName、minSdk 27、单一 v2 签名者与证书指纹。
+- [OK] SHA256SUMS 本机校验通过；远端三个资产 digest 与重新下载的字节哈希一致，发布后匿名访问返回 200。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 视频导出的取消、锁屏、进程终止后状态与受限样本仍未验证，发布说明已声明。
+- 后续发布前复用开发规范中的发布检查，发布脚本保持删除状态。
