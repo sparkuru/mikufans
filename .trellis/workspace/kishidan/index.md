@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 16
+- **Total Sessions**: 17
 - **Last Active**: 2026-12-16
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~537 | Active |
+| `journal-1.md` | ~559 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 17 | 2026-12-16 | 恢复竖屏视频默认进入详情页 | `0efc8a4` | `magical-mirai` |
 | 16 | 2026-12-16 | 动态与评论长按复制外链和商品链接 | `ae5365f` | `magical-mirai` |
 | 15 | 2026-12-11 | 发布 v1.0.3-211 | `fd3801503e91e782b9eb5a7b616b73eec398d1ac` | `magical-mirai` |
 | 14 | 2026-12-11 | 视频导出：后台运行、文件名前缀、评论区隐藏、原生入口 | `51cfea4`, `58cab68`, `0edef16` | `magical-mirai` |

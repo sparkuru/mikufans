@@ -535,3 +535,25 @@ Android 15 验证动态商品、网页和视频置顶推广评论。11 项 JVM �
 ### Status
 
 [OK] **Completed**
+
+
+## Session 17: 恢复竖屏视频默认进入详情页
+<!-- trellis-session: v=2 fp=9228f67459e9e443 -->
+
+**Date**: 2026-12-16
+**Task**: 恢复竖屏视频默认进入详情页
+**Branch**: `magical-mirai`
+
+### Summary
+
+在国际版 3.20.4 路由层恢复原开关。用户放行后台启动后设置同步恢复。303 项 JVM 测试通过，Android 15 验证首页开关对照、深链、评论、返回、横屏和手动全屏。直播与其他系统未实测。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0efc8a4` | fix: honor the detail page preference for vertical video routes |
+
+### Status
+
+[OK] **Completed**
