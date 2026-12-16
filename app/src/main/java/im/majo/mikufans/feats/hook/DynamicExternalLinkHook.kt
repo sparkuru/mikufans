@@ -73,7 +73,7 @@ class DynamicExternalLinkHook(env: RoamingEnv) : BaseRoamingHook(env) {
                 val copied = copyDynamicExternalLinkIfEligible(raw, true) { link -> copyLink(view.context, link) }
                 if (!copied) return@runCatching
                 param.result = null
-                notifyCopied(view.context)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) notifyCopied(view.context)
             }.onFailure { log("DynamicExternalLink failed: ${it.javaClass.simpleName}") }
         }
         log("DynamicExternalLink installed, methods=1")
@@ -88,7 +88,7 @@ class DynamicExternalLinkHook(env: RoamingEnv) : BaseRoamingHook(env) {
             val url = readDynamicLinkTarget(
                 kind, { target.get(node) as? String }, { goods.get(node) }, { goodsTarget.get(it) as? String },
             )
-            if (kind == 6) url else externalTarget(url)
+            if (kind == 6) url else longPressTarget(url)
         }, ::copyLongPressedLink)
         env.hookBefore(touch) { param ->
             val view = param.args[0] as? TextView ?: return@hookBefore
@@ -126,7 +126,7 @@ class DynamicExternalLinkHook(env: RoamingEnv) : BaseRoamingHook(env) {
                 type to type.getDeclaredField("a").apply { isAccessible = true }
             }
             richSpanReader("j", "Link", link) { model ->
-                externalTarget(jump.invoke(model) as? String, originals[model.javaClass]?.get(model) as? String)
+                longPressTarget(jump.invoke(model) as? String, originals[model.javaClass]?.get(model) as? String)
             }
         }.onFailure { log("Comment link span unavailable: ${it.javaClass.simpleName}") }.getOrNull()
         val longClick = viewType.getDeclaredMethod("performLongClick", Float::class.javaPrimitiveType, Float::class.javaPrimitiveType)
@@ -182,7 +182,7 @@ class DynamicExternalLinkHook(env: RoamingEnv) : BaseRoamingHook(env) {
             val webUrl = web.get(meta) as? String
             val raw = original.get(span) as? String
             if ((itemId.invoke(meta) as Long) > 0) commentGoodsUrl(appUrl, webUrl, raw)
-            else externalTarget(appUrl, webUrl, raw)
+            else longPressTarget(appUrl, webUrl, raw)
         }, ::copyLongPressedLink)
         val touch = classLoader.loadClass("df.d").getDeclaredMethod("onTouchEvent", MotionEvent::class.java)
         env.hookBefore(touch) { param ->
@@ -217,7 +217,6 @@ class DynamicExternalLinkHook(env: RoamingEnv) : BaseRoamingHook(env) {
     }
 
     private fun notifyCopied(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
         runCatching {
             val resources = context.packageManager.getResourcesForApplication(xposed.moduleApplicationInfo)
             Toast.makeText(context, resources.getString(R.string.copy_dynamic_external_link_done), Toast.LENGTH_SHORT).show()

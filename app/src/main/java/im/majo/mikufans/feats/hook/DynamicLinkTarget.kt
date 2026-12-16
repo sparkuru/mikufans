@@ -183,8 +183,34 @@ internal fun commentGoodsUrl(app: String?, web: String?, original: String?): Str
         (it.startsWith("https://") || it.startsWith("http://")) && classifyDynamicLink(it) == DynamicLinkTarget.EXTERNAL
     } ?: candidates.firstOrNull {
         (it.startsWith("https://") || it.startsWith("http://")) && classifyDynamicLink(it) == DynamicLinkTarget.BILIBILI
-    }
+    } ?: candidates.firstOrNull { isMallRoute(runCatching { URI(it) }.getOrNull()) }
 }
 
-internal fun externalTarget(vararg candidates: String?): String? =
-    candidates.firstOrNull { classifyDynamicLink(it) == DynamicLinkTarget.EXTERNAL }
+private fun isMallRoute(uri: URI?): Boolean =
+    uri != null && uri.scheme.equals("bilibili", ignoreCase = true) && uri.rawAuthority.equals("mall", ignoreCase = true)
+
+private val LONG_PRESS_WEB_HOSTS = BILIBILI_EXACT_HOSTS + setOf(
+    "b23.tv", "bili2233.cn", "mall.bilibili.com", "show.bilibili.com", "gaoneng.bilibili.com",
+)
+
+// Keep short taps under the host's control. Never resolve a short link to guess its destination.
+internal fun longPressTarget(vararg candidates: String?): String? {
+    var mallRoute: String? = null
+    for (candidate in candidates) {
+        val raw = candidate ?: continue
+        when (classifyDynamicLink(raw)) {
+            DynamicLinkTarget.UNKNOWN -> continue
+            DynamicLinkTarget.EXTERNAL -> return raw
+            DynamicLinkTarget.BILIBILI -> {
+                val uri = URI(raw)
+                when (uri.scheme?.lowercase(Locale.ROOT)) {
+                    "bilibili" -> if (isMallRoute(uri) && mallRoute == null) {
+                        mallRoute = raw
+                    }
+                    null, "http", "https" -> if (networkHost(uri) in LONG_PRESS_WEB_HOSTS) return raw
+                }
+            }
+        }
+    }
+    return mallRoute
+}

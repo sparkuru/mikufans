@@ -10,9 +10,19 @@ class DynamicLinkTargetTest {
     @Test
     fun `ordinary long press accepts non-shopping URLs and leaves internal targets alone`() {
         val url = "https://mp.weixin.qq.com/s?token=%2F+a#article"
-        assertEquals(url, externalTarget("bilibili://browser", url))
-        assertEquals("custom://open/a", externalTarget("custom://open/a", url))
-        assertNull(externalTarget("https://b23.tv/abc", "bilibili://video/123", "javascript:void(0)"))
+        assertEquals(url, longPressTarget("bilibili://browser", url))
+        assertEquals("custom://open/a", longPressTarget("custom://open/a", url))
+        assertNull(longPressTarget("https://www.bilibili.com/video/BV1", "bilibili://video/123", "javascript:void(0)"))
+    }
+
+    @Test
+    fun `long press preserves mall and short URLs without enabling short tap copying`() {
+        val mall = "bilibili://mall/shop/12"
+        val short = "https://B23.tv/abc?x=%26+%2F#detail"
+        assertEquals(short, longPressTarget(mall, short))
+        assertEquals(mall, commentGoodsUrl(mall, null, null))
+        assertFalse(copyDynamicExternalLinkIfEligible(short, true) { error("unexpected copy") })
+        assertNull(longPressTarget("bilibili://mallother/1", "https://space.bilibili.com/1"))
     }
 
     @Test
