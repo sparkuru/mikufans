@@ -557,3 +557,25 @@ Android 15 验证动态商品、网页和视频置顶推广评论。11 项 JVM �
 ### Status
 
 [OK] **Completed**
+
+
+## Session 18: Long-press mall and short links
+<!-- trellis-session: v=2 fp=cc5efadd7e4f2944 -->
+
+**Date**: 2026-12-16
+**Task**: Long-press mall and short links
+**Branch**: `magical-mirai`
+
+### Summary
+
+Verified clipboard writes and success Toast on PLR110. Archived with outstanding comment and clipboard equality checks.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `506c155` | fix: copy mall and short links on long press and confirm clipboard writes |
+
+### Status
+
+[OK] **Completed**
