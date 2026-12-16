@@ -32,6 +32,7 @@ import im.majo.mikufans.feats.hook.StoryPlayerAdHook
 import im.majo.mikufans.feats.hook.VideoCommentHook
 import im.majo.mikufans.feats.hook.CommentPictureHook
 import im.majo.mikufans.feats.hook.VideoDetailBannerAdHook
+import im.majo.mikufans.feats.hook.VerticalVideoHook
 import im.majo.mikufans.feats.hook.MineProfileHook
 import im.majo.mikufans.feats.export.ui.VideoExportHook
 import io.github.libxposed.api.XposedInterface
@@ -89,6 +90,7 @@ object RoamingRuntime {
                 ::BottomBarHook,
                 ::HomeComponentHideHook,
                 ::HomeRecommendAdHook,
+                ::VerticalVideoHook,
                 ::HomeRecommendAutoRefreshHook,
                 ::HomeTopBarPurifyHook,
                 ::StoryPlayerAdHook,
