@@ -513,3 +513,25 @@ Restore the follower and following page with scoped main-process routing and a g
 
 - 视频导出的取消、锁屏、进程终止后状态与受限样本仍未验证，发布说明已声明。
 - 后续发布前复用开发规范中的发布检查，发布脚本保持删除状态。
+
+
+## Session 16: 动态与评论长按复制外链和商品链接
+<!-- trellis-session: v=2 fp=1a9dd2c4d735889b -->
+
+**Date**: 2026-12-16
+**Task**: 动态与评论长按复制外链和商品链接
+**Branch**: `magical-mirai`
+
+### Summary
+
+Android 15 验证动态商品、网页和视频置顶推广评论。11 项 JVM 测试和 1 项 Android 定向测试通过。普通评论外链和 comment2 尚未实测。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ae5365f` | fix: copy external and product links on long press in feeds and comments |
+
+### Status
+
+[OK] **Completed**
