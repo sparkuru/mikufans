@@ -176,3 +176,15 @@ private val AMBIGUOUS_BILIBILI_SCHEMES = setOf("bilibiliapp", "bili-intl")
 private val URI_SCHEME = Regex("[A-Za-z][A-Za-z0-9+.-]*")
 private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+")
 private val STRING_INTENT_FIELDS = setOf("action", "category", "type", "identifier", "component", "sourceBounds")
+
+internal fun commentGoodsUrl(app: String?, web: String?, original: String?): String? {
+    val candidates = listOfNotNull(web, app, original)
+    return candidates.firstOrNull {
+        (it.startsWith("https://") || it.startsWith("http://")) && classifyDynamicLink(it) == DynamicLinkTarget.EXTERNAL
+    } ?: candidates.firstOrNull {
+        (it.startsWith("https://") || it.startsWith("http://")) && classifyDynamicLink(it) == DynamicLinkTarget.BILIBILI
+    }
+}
+
+internal fun externalTarget(vararg candidates: String?): String? =
+    candidates.firstOrNull { classifyDynamicLink(it) == DynamicLinkTarget.EXTERNAL }

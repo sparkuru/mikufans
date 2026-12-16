@@ -8,6 +8,23 @@ import org.junit.Test
 
 class DynamicLinkTargetTest {
     @Test
+    fun `ordinary long press accepts non-shopping URLs and leaves internal targets alone`() {
+        val url = "https://mp.weixin.qq.com/s?token=%2F+a#article"
+        assertEquals(url, externalTarget("bilibili://browser", url))
+        assertEquals("custom://open/a", externalTarget("custom://open/a", url))
+        assertNull(externalTarget("https://b23.tv/abc", "bilibili://video/123", "javascript:void(0)"))
+    }
+
+    @Test
+    fun `comment goods prefer a portable external target and preserve encoding`() {
+        val url = "https://item.jd.com/1?x=%26+%2F#detail"
+        assertEquals(url, commentGoodsUrl("jd://item", url, "https://b23.tv/abc"))
+        assertEquals(url, commentGoodsUrl(url, null, null))
+        assertEquals("https://b23.tv/abc", commentGoodsUrl(null, "", "https://b23.tv/abc"))
+        assertNull(commentGoodsUrl("javascript:void(0)", "https://", "【淘】"))
+    }
+
+    @Test
     fun `Bilibili addresses and routes retain their original navigation`() {
         val targets = listOf(
             "bilibili://following/detail/123",

@@ -14,14 +14,16 @@ import im.majo.mikufans.feats.HistoricalSponsorRegressionCases
 import java.io.IOException
 
 class ShareLinkPurifierTestRunner : Instrumentation() {
+    private var goodsOnly = false
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        goodsOnly = arguments?.getString("group") == "goods"
         start()
     }
 
     override fun onStart() {
         val failures = mutableListOf<String>()
-        val cases = regressionCases()
+        val cases = if (goodsOnly) goodsCases() else regressionCases() + goodsCases()
         cases.forEach { (name, test) ->
             val failure = runCatching(test).exceptionOrNull()
             val result = if (failure == null) {
