@@ -6,6 +6,7 @@ object ModuleSettings {
     const val PREFS_NAME = "bbzq_settings"
     const val KEY_MINI_PROGRAM_ENABLED = "mini_program"
     const val KEY_PURIFY_SHARE_ENABLED = "purify_share"
+    const val KEY_BATCH_REPOST_ENABLED = "batch_repost_enabled"
     const val KEY_SKIP_REWARD_AD_ENABLED = "skip_reward_ad"
     const val KEY_BLOCK_TEENAGERS_MODE_DIALOG_ENABLED = "block_teenagers_mode_dialog"
     const val KEY_SKIP_SPLASH_AD_ENABLED = "skip_splash_ad_enabled"
@@ -27,6 +28,9 @@ object ModuleSettings {
     const val KEY_PURIFY_HOME_RECOMMEND_PICTURE_ENABLED = "purify_home_recommend_picture_enabled"
     const val KEY_PURIFY_HOME_RECOMMEND_GAME_PROMO_ENABLED = "purify_home_recommend_game_promo_enabled"
     const val KEY_HOME_RECOMMEND_VERTICAL_AV_DETAIL_ENABLED = "home_recommend_vertical_av_detail_enabled"
+    const val KEY_BLOCK_LIVE_SWIPE_ENABLED = "block_live_swipe_enabled"
+    const val KEY_BLOCK_LIVE_POPUPS_ENABLED = "block_live_popups_enabled"
+    const val KEY_BLOCK_LIVE_CART_ENABLED = "block_live_cart_enabled"
     const val KEY_BLOCK_HOME_RECOMMEND_AUTO_REFRESH_ENABLED = "block_home_recommend_auto_refresh_enabled"
     const val KEY_CUSTOM_HOME_RECOMMEND_FILTER_ENABLED = "custom_home_recommend_filter_enabled"
     const val KEY_HIDDEN_HOME_RECOMMEND_ITEMS = "hidden_home_recommend_items"
@@ -217,6 +221,9 @@ object ModuleSettings {
 
     fun isPurifyHomeRecommendGamePromoEnabled(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(KEY_PURIFY_HOME_RECOMMEND_GAME_PROMO_ENABLED, false)
+
+    fun isBlockLiveSwipeEnabled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_BLOCK_LIVE_SWIPE_ENABLED, false)
 
     fun isHomeRecommendVerticalAvDetailEnabled(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(KEY_HOME_RECOMMEND_VERTICAL_AV_DETAIL_ENABLED, false)

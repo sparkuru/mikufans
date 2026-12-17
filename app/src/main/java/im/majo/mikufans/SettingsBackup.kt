@@ -27,6 +27,7 @@ internal object SettingsBackup {
     private val booleanKeys = setOf(
         ModuleSettings.KEY_MINI_PROGRAM_ENABLED,
         ModuleSettings.KEY_PURIFY_SHARE_ENABLED,
+        ModuleSettings.KEY_BATCH_REPOST_ENABLED,
         ModuleSettings.KEY_SKIP_REWARD_AD_ENABLED,
         ModuleSettings.KEY_BLOCK_TEENAGERS_MODE_DIALOG_ENABLED,
         ModuleSettings.KEY_SKIP_SPLASH_AD_ENABLED,
@@ -45,6 +46,9 @@ internal object SettingsBackup {
         ModuleSettings.KEY_PURIFY_HOME_RECOMMEND_PICTURE_ENABLED,
         ModuleSettings.KEY_PURIFY_HOME_RECOMMEND_GAME_PROMO_ENABLED,
         ModuleSettings.KEY_HOME_RECOMMEND_VERTICAL_AV_DETAIL_ENABLED,
+        ModuleSettings.KEY_BLOCK_LIVE_SWIPE_ENABLED,
+        ModuleSettings.KEY_BLOCK_LIVE_POPUPS_ENABLED,
+        ModuleSettings.KEY_BLOCK_LIVE_CART_ENABLED,
         ModuleSettings.KEY_BLOCK_HOME_RECOMMEND_AUTO_REFRESH_ENABLED,
         ModuleSettings.KEY_CUSTOM_HOME_RECOMMEND_FILTER_ENABLED,
         ModuleSettings.KEY_HIDE_ALL_HOME_COMPONENTS_ENABLED,

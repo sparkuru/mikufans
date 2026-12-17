@@ -98,6 +98,9 @@ class SettingsContentFactory(
                 pageRoot.addView(createSectionLabel(context.getString(R.string.section_home_recommend_purify)))
                 pageRoot.addView(createSectionCard(homeRecommendRows()))
 
+                pageRoot.addView(createSectionLabel(context.getString(R.string.section_live)))
+                pageRoot.addView(createSectionCard(liveRows()))
+
                 pageRoot.addView(createSectionLabel(context.getString(R.string.section_ui_customize)))
                 pageRoot.addView(createSectionCard(bottomBarRows()))
 
@@ -153,6 +156,12 @@ class SettingsContentFactory(
                 ModuleSettings.KEY_MINI_PROGRAM_ENABLED,
                 false,
             ),
+            createSwitchRow(
+                context.getString(R.string.batch_repost_title),
+                context.getString(R.string.batch_repost_summary),
+                ModuleSettings.KEY_BATCH_REPOST_ENABLED,
+                false,
+            ),
         )
     }
 
@@ -203,6 +212,14 @@ class SettingsContentFactory(
         ) { enabled ->
             ModuleRemotePreferences.setReduceTelemetryEnabled(context, enabled)
         },
+        createCoordinatedSwitchRow(
+            context.getString(R.string.local_api_title),
+            context.getString(R.string.local_api_summary),
+            ModuleSettings.KEY_LOCAL_API_ENABLED,
+            false,
+        ) { enabled ->
+            ModuleRemotePreferences.setLocalApiEnabled(context, enabled)
+        },
     )
 
     private fun downloadRows(): List<View> {
@@ -235,6 +252,27 @@ class SettingsContentFactory(
         )
         return rows
     }
+
+    private fun liveRows(): List<View> = listOf(
+        createSwitchRow(
+            context.getString(R.string.block_live_swipe_title),
+            context.getString(R.string.block_live_swipe_summary),
+            ModuleSettings.KEY_BLOCK_LIVE_SWIPE_ENABLED,
+            false,
+        ),
+        createSwitchRow(
+            context.getString(R.string.block_live_popups_title),
+            context.getString(R.string.block_live_popups_summary),
+            ModuleSettings.KEY_BLOCK_LIVE_POPUPS_ENABLED,
+            false,
+        ),
+        createSwitchRow(
+            context.getString(R.string.block_live_cart_title),
+            context.getString(R.string.block_live_cart_summary),
+            ModuleSettings.KEY_BLOCK_LIVE_CART_ENABLED,
+            false,
+        ),
+    )
 
     private fun homeRecommendRows(): List<View> {
         val rows = mutableListOf<View>()
@@ -1026,6 +1064,7 @@ class SettingsContentFactory(
             }
             isChecked = if (key == ModuleSettings.KEY_BLOCK_UPDATE_ENABLED ||
                 key == ModuleSettings.KEY_PAID_EMOTICON_FIX_ENABLED ||
+                key == ModuleSettings.KEY_LOCAL_API_ENABLED ||
                 key == ModuleSettings.KEY_REDUCE_TELEMETRY_ENABLED
             ) {
                 runCatching { prefs.getBoolean(key, defaultValue) }.getOrDefault(defaultValue)

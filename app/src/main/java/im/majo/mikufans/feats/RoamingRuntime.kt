@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import im.majo.mikufans.ModuleSettingsBridge
 import kotlin.LazyThreadSafetyMode
 import im.majo.mikufans.feats.hook.BottomBarHook
+import im.majo.mikufans.feats.hook.BatchRepostHook
 import im.majo.mikufans.feats.hook.BlockUpdateHook
 import im.majo.mikufans.feats.hook.AutoLikeHook
 import im.majo.mikufans.feats.hook.AccessKeyHook
@@ -14,6 +15,9 @@ import im.majo.mikufans.feats.hook.DynamicExternalLinkHook
 import im.majo.mikufans.feats.hook.PaidEmoticonHook
 import im.majo.mikufans.feats.hook.PlaybackReplyHook
 import im.majo.mikufans.feats.hook.RelationWebHook
+import im.majo.mikufans.feats.hook.RegionDirectoryHook
+import im.majo.mikufans.feats.api.LocalVideoApi
+import im.majo.mikufans.feats.hook.LiveRoomHook
 import im.majo.mikufans.feats.hook.TelemetryHook
 import im.majo.mikufans.feats.hook.TeenagersModeHook
 import im.majo.mikufans.feats.hook.TryFreeQualityHook
@@ -82,7 +86,10 @@ object RoamingRuntime {
                 ::SplashAdHook,
                 ::BlockUpdateHook,
                 ::RelationWebHook,
+                ::RegionDirectoryHook,
+                ::LiveRoomHook,
                 ::ShareHook,
+                ::BatchRepostHook,
                 ::FreeCopyHook,
                 ::DynamicExternalLinkHook,
                 ::PaidEmoticonHook,
@@ -107,6 +114,7 @@ object RoamingRuntime {
                 ::CommentPictureHook,
                 ::MineProfileHook,
                 ::VideoExportHook,
+                ::LocalVideoApi,
                 ::PlaybackReplyHook,
             )
             ProcessScope.UNSUPPORTED -> emptyList()

@@ -67,6 +67,15 @@
     <string name="section_privacy">隐私</string>
     <string name="section_download_features">下载功能</string>
     <string name="section_home_recommend_purify">首页推荐净化</string>
+    <string name="local_api_title">本机视频 API（ADB）</string>
+    <string name="local_api_summary">允许调试终端查询公开视频信息、前台视频详情和已加载的一级评论，并请求打开导出菜单。重启哔哩哔哩后生效，不随配置备份。</string>
+    <string name="section_live">直播</string>
+    <string name="block_live_swipe_title">禁止上下滑动切换直播间</string>
+    <string name="block_live_swipe_summary">保留直播间内的点击和聊天滚动。重启哔哩哔哩后生效。</string>
+    <string name="block_live_popups_title">屏蔽直播互动弹窗</string>
+    <string name="block_live_popups_summary">隐藏自动弹出的关注、互动和弹幕投票卡片。重启哔哩哔哩后生效。</string>
+    <string name="block_live_cart_title">屏蔽直播小黄车</string>
+    <string name="block_live_cart_summary">隐藏直播间底部的购物车和商品推荐浮层。重启哔哩哔哩后生效。</string>
     <string name="section_ui_customize">界面定制</string>
     <string name="section_playback_purify">播放净化</string>
     <string name="section_story_purify">竖屏视频净化</string>
