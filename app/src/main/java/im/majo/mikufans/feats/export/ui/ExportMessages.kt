@@ -5,6 +5,7 @@ import im.majo.mikufans.feats.export.ExportErrorCode
 import im.majo.mikufans.feats.export.ExportResult
 import im.majo.mikufans.feats.export.ExportStateWrite
 import im.majo.mikufans.feats.export.MediaOrigin
+import im.majo.mikufans.feats.export.TransferPhase
 
 /**
  * Fixed, user-visible export text.
@@ -49,7 +50,14 @@ internal object ExportMessages {
     private const val STATE_NOT_SAVED = "任务状态未保存，请检查。"
     private const val CANCELLED_PARTIAL = "已取消。目标文件可能不完整，请检查或删除。"
 
-    fun progressText(percent: Int): String = "正在导出… ${percent.coerceIn(0, 100)}%"
+    fun progressText(percent: Int?, phase: TransferPhase = TransferPhase.OUTPUT): String {
+        val label = when (phase) {
+            TransferPhase.VIDEO -> "正在下载视频轨道"
+            TransferPhase.AUDIO -> "正在下载音频轨道"
+            TransferPhase.OUTPUT -> "正在导出"
+        }
+        return if (percent == null) "$label…" else "$label… ${percent.coerceIn(0, 100)}%"
+    }
 
     /** Part label for the cache picker; a direct task has no known part index. */
     fun partLabel(page: Int, partTitle: String): String = if (page > 0) "P$page · $partTitle" else partTitle

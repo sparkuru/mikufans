@@ -51,7 +51,8 @@ internal class ExportNotification(
         val notification = builder
             .setContentTitle(ExportMessages.PROGRESS_TITLE)
             .setContentText(
-                if (transferring) ExportMessages.progressText(percent) else ExportMessages.PROGRESS_WAITING,
+                if (snapshot.stage == ExportStage.TRANSFERRING) ExportMessages.progressText(percent, snapshot.phase)
+                else ExportMessages.PROGRESS_WAITING,
             )
             .setOngoing(true)
             .setOnlyAlertOnce(true)

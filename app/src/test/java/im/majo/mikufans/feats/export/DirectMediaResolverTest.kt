@@ -366,8 +366,10 @@ class DirectMediaResolverTest {
 
         assertTrue(reports.size >= 4)
         assertEquals(1_000L, reports.first().totalBytes)
-        assertEquals(2_000L, reports.last().totalBytes)
-        assertEquals(2_000L, reports.last().bytes)
+        assertEquals(listOf(TransferPhase.VIDEO, TransferPhase.VIDEO, TransferPhase.AUDIO, TransferPhase.AUDIO),
+            reports.map { it.phase })
+        assertEquals(listOf(500L, 1000L, 500L, 1000L), reports.map { it.bytes })
+        assertEquals(1_000L, reports.last().totalBytes)
         resolver.release()
     }
 

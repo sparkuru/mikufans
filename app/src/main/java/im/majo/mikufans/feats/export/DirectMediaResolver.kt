@@ -240,24 +240,22 @@ internal class DirectMediaResolver(
         deleteQuietly(videoFile)
         deleteQuietly(audioFile)
 
-        var completed = 0L
         val videoOutcome = downloader.download(
             selection.video,
             videoFile,
             checkCancelled,
-        ) { done, expected -> onProgress(reportProgress(completed, done, expected)) }
+        ) { done, expected -> onProgress(RemuxProgress(0, done, expected, 0, TransferPhase.VIDEO)) }
         if (videoOutcome is DownloadOutcome.Failed) {
             logger("direct export video download failed: ${videoOutcome.code}", null)
             return MediaResolution.Failure(videoOutcome.code)
         }
-        completed = videoFile.length()
-        if (completed <= 0L) return MediaResolution.Failure(ExportErrorCode.SOURCE_UNREADABLE)
+        if (videoFile.length() <= 0L) return MediaResolution.Failure(ExportErrorCode.SOURCE_UNREADABLE)
 
         val audioOutcome = downloader.download(
             selection.audio,
             audioFile,
             checkCancelled,
-        ) { done, expected -> onProgress(reportProgress(completed, done, expected)) }
+        ) { done, expected -> onProgress(RemuxProgress(0, done, expected, 0, TransferPhase.AUDIO)) }
         if (audioOutcome is DownloadOutcome.Failed) {
             logger("direct export audio download failed: ${audioOutcome.code}", null)
             return MediaResolution.Failure(audioOutcome.code)
@@ -291,18 +289,6 @@ internal class DirectMediaResolver(
             deleteQuietly(File(targetDir, name))
         }
     }
-
-    /**
-     * Byte progress across both tracks. An unknown length is reported as zero so the
-     * dialog keeps its indeterminate state instead of showing a false 100%.
-     */
-    private fun reportProgress(completed: Long, done: Long, expected: Long): RemuxProgress =
-        RemuxProgress(
-            samples = 0L,
-            bytes = completed + done,
-            totalBytes = if (expected > 0L) completed + expected else 0L,
-            lastPresentationTimeUs = 0L,
-        )
 
     private fun deleteQuietly(file: File) {
         if (file.exists()) runCatching { file.delete() }

@@ -97,7 +97,10 @@ internal class ExportSession(
                 )
             }
             when (store.begin(task)) {
-                ExportBeginResult.STARTED -> Unit
+                ExportBeginResult.STARTED -> {
+                    // A clock correction after task creation must not strand the persisted job.
+                    lastTime.set(task.updatedAt)
+                }
                 ExportBeginResult.INVALID -> return ExportResult.Failure(
                     ExportErrorCode.TASK_INVALID,
                     ExportStateWrite.NOT_ATTEMPTED,
@@ -115,6 +118,11 @@ internal class ExportSession(
             }
             if (cancelled.get()) {
                 return finishCancelled(outputMayBePartial = false, tempFileLeftover = false)
+            }
+            // Record destination errors even when the provider refused to open the
+            // document. Never fetch tracks for an unusable destination.
+            if (output == null || !output.valid()) {
+                return finishFailure(ExportErrorCode.TARGET_UNAVAILABLE)
             }
             return runPersisted(task, output, onProgress)
         } finally {

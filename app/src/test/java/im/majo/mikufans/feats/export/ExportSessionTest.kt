@@ -122,6 +122,29 @@ class ExportSessionTest {
     }
 
     @Test
+    fun `refused destination supersedes previous success without fetching direct media`() {
+        val resolver = FakeResolver(MediaResolution.Failure(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE))
+        val environment = environment(resolverOverride = resolver)
+        val previous = task()
+        val store = environment.store
+        assertEquals(ExportBeginResult.STARTED, store.begin(previous))
+        assertTrue(store.update(ExportStatus.WAITING_TARGET, null, 2_000L))
+        assertTrue(store.update(ExportStatus.RUNNING, null, 3_000L))
+        assertTrue(store.finish(ExportStatus.DONE, null, 4_000L))
+
+        // Simulate a clock rollback to the fixture clock (10_000) after creating the new task.
+        val direct = previous.copy(source = ExportSource.DIRECT, page = 0, createdAt = 14_000L, updatedAt = 14_000L)
+        environment.session.run(direct, null)
+
+        assertEquals(0, resolver.resolved)
+        assertNull(store.loadInProgress())
+        val result = store.loadLastResult()!!
+        assertEquals(ExportSource.DIRECT, result.source)
+        assertEquals(ExportStatus.FAILED, result.status)
+        assertEquals(ExportErrorCode.TARGET_UNAVAILABLE, result.errorCode)
+    }
+
+    @Test
     fun `an invalid task is refused before persistence`() {
         val environment = environment()
 

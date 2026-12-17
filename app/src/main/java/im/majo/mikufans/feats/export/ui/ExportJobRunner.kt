@@ -22,7 +22,7 @@ import im.majo.mikufans.feats.export.ExportTask
 import im.majo.mikufans.feats.export.RemuxProgress
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Runs one export job on a background thread and reports its progress.
@@ -88,7 +88,7 @@ internal class ExportJobRunner(
             val job = monitor.begin(ExportProgressSnapshot(ExportStage.PREPARING, null, cancellable = true))
             currentJob = job
             // Per job, so a stale sample cannot change the throttle state of the next job.
-            val publishedPercent = AtomicInteger(Int.MIN_VALUE)
+            val published = AtomicReference<ExportProgressSnapshot?>()
             if (!attach(activity)) {
                 // No dialog could be bound (dead page or failed dialog): the background
                 // notification is then the only progress channel for this job.
@@ -101,11 +101,7 @@ internal class ExportJobRunner(
                     ExportStateWrite.NOT_ATTEMPTED,
                 )
                 try {
-                    result = if (cancelRequested.get()) {
-                        ExportResult.Cancelled(ExportStateWrite.NOT_ATTEMPTED, false, false)
-                    } else {
-                        runJob(task, uri, job, publishedPercent)
-                    }
+                    result = runJob(task, uri, job, published)
                 } catch (error: Exception) {
                     logger("video export job failed: ${error.javaClass.simpleName}", null)
                 } finally {
@@ -194,14 +190,24 @@ internal class ExportJobRunner(
         if (monitor.isActive()) enterBackground(snapshot)
     }
 
-    private fun runJob(task: ExportTask, uri: Uri, job: Int, publishedPercent: AtomicInteger): ExportResult {
-        val descriptor = runCatching { context.contentResolver.openFileDescriptor(uri, "rw") }.getOrNull()
+    private fun runJob(task: ExportTask, uri: Uri, job: Int, published: AtomicReference<ExportProgressSnapshot?>): ExportResult {
+        val active = session
             ?: return ExportResult.Failure(ExportErrorCode.TARGET_UNAVAILABLE, ExportStateWrite.NOT_ATTEMPTED)
+        val descriptor = if (cancelRequested.get()) {
+            active.cancel()
+            null
+        } else {
+            try {
+                context.contentResolver.openFileDescriptor(uri, "rw")
+            } catch (error: Exception) {
+                logger("export target open failed: ${error.javaClass.simpleName}", null)
+                null
+            }
+        }
+        // A null descriptor must reach the session so export_status replaces the previous result.
         return descriptor.use { opened ->
-            val active = session
-                ?: return ExportResult.Failure(ExportErrorCode.TARGET_UNAVAILABLE, ExportStateWrite.NOT_ATTEMPTED)
-            active.run(task, opened.fileDescriptor) { progress ->
-                publishProgress(job, publishedPercent, progress)
+            active.run(task, opened?.fileDescriptor) { progress ->
+                publishProgress(job, published, progress)
             }
         }
     }
@@ -250,18 +256,17 @@ internal class ExportJobRunner(
         runCatching { session?.cancel() }
     }
 
-    private fun publishProgress(job: Int, publishedPercent: AtomicInteger, progress: RemuxProgress) {
+    private fun publishProgress(job: Int, published: AtomicReference<ExportProgressSnapshot?>, progress: RemuxProgress) {
         val total = progress.totalBytes
-        if (total <= 0L) return
-        val percent = ((progress.bytes.coerceIn(0L, total) * 100L) / total).toInt().coerceIn(0, 100)
-        // The backend reports every sample; only a changed percentage is worth posting
+        val percent = if (total > 0L) ((progress.bytes.coerceIn(0L, total) * 100L) / total).toInt() else null
+        val snapshot = ExportProgressSnapshot(ExportStage.TRANSFERRING, percent, true, progress.phase)
+        // The backend reports every sample; only a changed stage or percentage is worth posting
         // to the main thread, otherwise a long video queues tens of thousands of runnables.
-        if (publishedPercent.getAndSet(percent) == percent) return
+        if (published.getAndSet(snapshot) == snapshot) return
         mainHandler.post {
             // The monitor drops this when its job ended or a newer job replaced it, so a
             // late sample cannot reopen a dialog or move the next job backwards. A
             // reattached dialog renders the current snapshot on attach.
-            val snapshot = ExportProgressSnapshot(ExportStage.TRANSFERRING, percent, cancellable = true)
             monitor.publish(job, snapshot)
             if (backgrounded && job == currentJob) notification.showProgress(snapshot, currentBvid)
         }
@@ -352,12 +357,13 @@ internal class ExportJobRunner(
             val percent = snapshot.percent
             if (snapshot.stage != ExportStage.TRANSFERRING || percent == null) {
                 bar.isIndeterminate = true
-                text.text = ExportMessages.PROGRESS_WAITING
+                text.text = if (snapshot.stage == ExportStage.TRANSFERRING) ExportMessages.progressText(null, snapshot.phase)
+                    else ExportMessages.PROGRESS_WAITING
                 return
             }
             bar.isIndeterminate = false
             bar.progress = percent * (PROGRESS_MAX / 100)
-            text.text = ExportMessages.progressText(percent)
+            text.text = ExportMessages.progressText(percent, snapshot.phase)
         }
 
         /** The user stopped the job; the result still arrives through [finish]. */

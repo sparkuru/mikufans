@@ -1,5 +1,7 @@
 package im.majo.mikufans.feats.export.ui
 
+import im.majo.mikufans.feats.export.TransferPhase
+
 /** Fixed stage of the running export; no host, path or media text is derived from it. */
 internal enum class ExportStage {
     /** Source resolution or destination preparation; no byte progress is known yet. */
@@ -15,6 +17,7 @@ internal data class ExportProgressSnapshot(
     val percent: Int?,
     /** Whether the job can still be stopped by the user at this point. */
     val cancellable: Boolean,
+    val phase: TransferPhase = TransferPhase.OUTPUT,
 )
 
 /** One dialog's side of [ExportJobMonitor]. The runner owns the concrete View. */

@@ -10,11 +10,14 @@ internal data class RemuxRequest(
     val audio: File,
 )
 
+internal enum class TransferPhase { VIDEO, AUDIO, OUTPUT }
+
 internal data class RemuxProgress(
     val samples: Long,
     val bytes: Long,
     val totalBytes: Long,
     val lastPresentationTimeUs: Long,
+    val phase: TransferPhase = TransferPhase.OUTPUT,
 )
 
 /**

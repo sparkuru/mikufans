@@ -1,6 +1,7 @@
 package im.majo.mikufans.feats.export.ui
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Handler
 import android.widget.Toast
 import im.majo.mikufans.feats.RoamingEnv
@@ -37,6 +38,14 @@ internal class ExportFlow(
     )
     private val listingRequested = AtomicBoolean(false)
 
+    // Main-thread state covering preparation before ExportJobs owns the slot.
+    private var preparing = 0
+    private var pickerOwner: WeakReference<Activity>? = null
+    private var activeDialog: WeakReference<AlertDialog>? = null
+
+    fun isBusy(): Boolean = ExportJobs.isRunning() || preparing > 0 ||
+        pickerOwner?.get()?.let(::isActivityAlive) == true || activeDialog?.get()?.isShowing == true
+
     /** Installs the result hook used by the fallback document-picker route. */
     fun prepare(activity: Activity) {
         saf.prepare(activity)
@@ -54,16 +63,16 @@ internal class ExportFlow(
         runner.detach(activity)
     }
 
-    fun showExportMenu(activity: Activity, identity: ExportIdentity) {
+    fun showExportMenu(activity: Activity, identity: ExportIdentity): AlertDialog? {
         if (ExportJobs.isRunning()) {
             // The original dialog may belong to a page that was rebuilt. Rebind it here
             // instead of only refusing the new trigger.
-            if (runner.attach(activity)) return
+            if (runner.attach(activity)) return null
             toast(ExportMessages.BUSY)
-            return
+            return null
         }
         val options = arrayOf(ExportMessages.OPTION_DOWNLOAD_PART, ExportMessages.OPTION_EXPORT_CACHE)
-        runCatching {
+        return runCatching {
             hostDialog(activity)
                 .setTitle(ExportMessages.DIALOG_TITLE)
                 .setItems(options) { dialog, which ->
@@ -74,10 +83,10 @@ internal class ExportFlow(
                     }
                 }
                 .setNegativeButton(ExportMessages.CANCEL, null)
-                .show()
+                .show().also { activeDialog = WeakReference(it) }
         }.onFailure { error ->
             env.log("video export menu failed: ${error.javaClass.simpleName}", null)
-        }
+        }.getOrNull()
     }
 
     private fun beginDirectDownload(activity: Activity, identity: ExportIdentity) {
@@ -101,6 +110,7 @@ internal class ExportFlow(
             return
         }
         val activityRef = WeakReference(activity)
+        preparing++
         Thread({
             val preparation = try {
                 ExportEngine.directResolver(
@@ -113,6 +123,7 @@ internal class ExportFlow(
                 null
             }
             mainHandler.post {
+                preparing--
                 showDirectPreparation(activityRef.get(), task, identity.ownerName, preparation)
             }
         }, "mikufans-export-direct").start()
@@ -151,7 +162,7 @@ internal class ExportFlow(
                     )
                 }
                 .setNegativeButton(ExportMessages.CANCEL, null)
-                .show()
+                .show().also { activeDialog = WeakReference(it) }
         }.onFailure { error ->
             env.log("video export direct confirm failed: ${error.javaClass.simpleName}", null)
         }
@@ -168,11 +179,13 @@ internal class ExportFlow(
             return
         }
         val activityRef = WeakReference(activity)
+        preparing++
         Thread({
             val interrupted = runCatching {
                 ExportEngine.stateStore(env.hostContext).markInterrupted(System.currentTimeMillis())
             }.getOrDefault(ExportInterruptResult.FAILED)
             mainHandler.post {
+                preparing--
                 if (interrupted == ExportInterruptResult.MARKED || interrupted == ExportInterruptResult.CLEARED) {
                     toast(ExportMessages.LAST_UNFINISHED)
                 }
@@ -190,6 +203,7 @@ internal class ExportFlow(
         }
         if (!listingRequested.compareAndSet(false, true)) return
         val activityRef = WeakReference(activity)
+        preparing++
         Thread({
             val parts = try {
                 AndroidCacheEntrySource(env.hostContext).list(identity.bvid)
@@ -200,7 +214,10 @@ internal class ExportFlow(
             } finally {
                 listingRequested.set(false)
             }
-            mainHandler.post { showPartPicker(activityRef.get(), identity, parts) }
+            mainHandler.post {
+                preparing--
+                showPartPicker(activityRef.get(), identity, parts)
+            }
         }, "mikufans-export-list").start()
     }
 
@@ -223,7 +240,7 @@ internal class ExportFlow(
                     onPartSelected(activity, identity, parts[which])
                 }
                 .setNegativeButton(ExportMessages.CANCEL, null)
-                .show()
+                .show().also { activeDialog = WeakReference(it) }
         }.onFailure { error ->
             env.log("video export part picker failed: ${error.javaClass.simpleName}", null)
         }
@@ -235,7 +252,7 @@ internal class ExportFlow(
                 .setTitle(ExportMessages.DIALOG_TITLE)
                 .setMessage(message)
                 .setPositiveButton(ExportMessages.CONFIRM, null)
-                .show()
+                .show().also { activeDialog = WeakReference(it) }
         }.onFailure { error ->
             env.log("video export message dialog failed: ${error.javaClass.simpleName}", null)
         }
@@ -269,6 +286,7 @@ internal class ExportFlow(
     private fun requestTarget(activity: Activity, task: ExportTask, suggestedName: String) {
         val activityRef = WeakReference(activity)
         val requested = saf.request(activity, suggestedName) { uri, outcome ->
+            if (pickerOwner === activityRef) pickerOwner = null
             when (outcome) {
                 SafOutcome.ACCEPTED -> {
                     if (uri != null) {
@@ -280,7 +298,7 @@ internal class ExportFlow(
                 SafOutcome.INVALID -> toast(ExportMessages.PICKER_INVALID)
             }
         }
-        if (!requested) toast(ExportMessages.PICKER_FAILED)
+        if (requested) pickerOwner = activityRef else toast(ExportMessages.PICKER_FAILED)
     }
 
     private fun toast(message: String) {
