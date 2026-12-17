@@ -7,6 +7,8 @@ object ModuleSettings {
     const val KEY_MINI_PROGRAM_ENABLED = "mini_program"
     const val KEY_PURIFY_SHARE_ENABLED = "purify_share"
     const val KEY_BATCH_REPOST_ENABLED = "batch_repost_enabled"
+    const val KEY_MULTI_SHARE_ENABLED = "multi_share_enabled"
+    const val DEFAULT_MULTI_SHARE_ENABLED = true
     const val KEY_SKIP_REWARD_AD_ENABLED = "skip_reward_ad"
     const val KEY_BLOCK_TEENAGERS_MODE_DIALOG_ENABLED = "block_teenagers_mode_dialog"
     const val KEY_SKIP_SPLASH_AD_ENABLED = "skip_splash_ad_enabled"
@@ -323,6 +325,10 @@ object ModuleSettings {
 
     fun isPurifyShareEnabled(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(KEY_PURIFY_SHARE_ENABLED, false)
+
+    /** The multi-select entry is additive; the host's own single-select send stays unchanged. */
+    fun isMultiShareEnabled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_MULTI_SHARE_ENABLED, DEFAULT_MULTI_SHARE_ENABLED)
 
     fun isCustomBottomBarEnabled(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(KEY_CUSTOM_BOTTOM_BAR_ENABLED, false)

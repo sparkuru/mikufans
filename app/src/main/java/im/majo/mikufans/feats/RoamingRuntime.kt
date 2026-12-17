@@ -6,6 +6,7 @@ import im.majo.mikufans.ModuleSettingsBridge
 import kotlin.LazyThreadSafetyMode
 import im.majo.mikufans.feats.hook.BottomBarHook
 import im.majo.mikufans.feats.hook.BatchRepostHook
+import im.majo.mikufans.feats.hook.MultiRecipientShareHook
 import im.majo.mikufans.feats.hook.BlockUpdateHook
 import im.majo.mikufans.feats.hook.AutoLikeHook
 import im.majo.mikufans.feats.hook.AccessKeyHook
@@ -90,6 +91,7 @@ object RoamingRuntime {
                 ::LiveRoomHook,
                 ::ShareHook,
                 ::BatchRepostHook,
+                ::MultiRecipientShareHook,
                 ::FreeCopyHook,
                 ::DynamicExternalLinkHook,
                 ::PaidEmoticonHook,

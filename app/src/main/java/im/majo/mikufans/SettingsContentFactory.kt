@@ -162,6 +162,12 @@ class SettingsContentFactory(
                 ModuleSettings.KEY_BATCH_REPOST_ENABLED,
                 false,
             ),
+            createSwitchRow(
+                context.getString(R.string.multi_share_title),
+                context.getString(R.string.multi_share_summary),
+                ModuleSettings.KEY_MULTI_SHARE_ENABLED,
+                ModuleSettings.DEFAULT_MULTI_SHARE_ENABLED,
+            ),
         )
     }
 

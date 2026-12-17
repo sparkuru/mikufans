@@ -28,6 +28,7 @@ internal object SettingsBackup {
         ModuleSettings.KEY_MINI_PROGRAM_ENABLED,
         ModuleSettings.KEY_PURIFY_SHARE_ENABLED,
         ModuleSettings.KEY_BATCH_REPOST_ENABLED,
+        ModuleSettings.KEY_MULTI_SHARE_ENABLED,
         ModuleSettings.KEY_SKIP_REWARD_AD_ENABLED,
         ModuleSettings.KEY_BLOCK_TEENAGERS_MODE_DIALOG_ENABLED,
         ModuleSettings.KEY_SKIP_SPLASH_AD_ENABLED,

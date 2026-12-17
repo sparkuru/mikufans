@@ -119,6 +119,8 @@
     <string name="share_mini_program_summary">禁用微信/QQ 小程序分享模式，并尽可能转换为 AV 号链接。</string>
     <string name="batch_repost_title">批量转发给站内好友</string>
     <string name="batch_repost_summary">在用户投稿页多选视频，将标题和链接合成一条私信。选好好友后需手动发送，重启哔哩哔哩后生效。</string>
+    <string name="multi_share_title">视频分享多选好友</string>
+    <string name="multi_share_summary">在站内好友分享面板新增“多选”入口，确认后把视频卡片分别私信给多位好友。原单选发送不受影响，重启哔哩哔哩后生效。</string>
     <string name="copy_content_title">允许复制内容到剪贴板</string>
     <string name="copy_content_summary">评论区、动态、视频简介</string>
     <string name="copy_dynamic_external_link_done">已复制链接</string>
