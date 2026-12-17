@@ -1,0 +1,30 @@
+{
+  "id": "live-ui",
+  "name": "live-ui",
+  "title": "直播界面干扰控制",
+  "description": "分别验证三种屏蔽行为及组合效果，保留正常播放、退出和未屏蔽的交互",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "kishidan",
+  "assignee": "kishidan",
+  "createdAt": "2026-12-16",
+  "completedAt": "2026-12-17",
+  "branch": "magical-mirai",
+  "base_branch": "magical-mirai",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-16-live-swipe",
+    "12-16-live-popups",
+    "12-16-live-cart"
+  ],
+  "parent": "12-16-readme-backlog",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

@@ -1,0 +1,29 @@
+{
+  "id": "server-mode",
+  "name": "server-mode",
+  "title": "通过API调用国际版原生功能",
+  "description": "明确调用方、访问控制和启停方式，授权调用可获取视频信息及下载导出，未授权调用不能读取信息或触发操作",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "kishidan",
+  "assignee": "kishidan",
+  "createdAt": "2026-12-16",
+  "completedAt": "2026-12-17",
+  "branch": "magical-mirai",
+  "base_branch": "magical-mirai",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-16-video-info-api",
+    "12-16-video-export-api"
+  ],
+  "parent": "12-16-readme-backlog",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

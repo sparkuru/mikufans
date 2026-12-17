@@ -1,0 +1,30 @@
+{
+  "id": "video-info-api",
+  "name": "video-info-api",
+  "title": "提供视频信息查询API",
+  "description": "三类查询使用一致的视频标识，区分无数据、无权限和请求失败，结果与当前账号可见内容一致",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "kishidan",
+  "assignee": "kishidan",
+  "createdAt": "2026-12-16",
+  "completedAt": "2026-12-17",
+  "branch": null,
+  "base_branch": "magical-mirai",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-16-video-stats-api",
+    "12-16-video-comments-api",
+    "12-16-video-reposts-api"
+  ],
+  "parent": "12-16-server-mode",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
