@@ -1,44 +1,222 @@
 ﻿package im.majo.mikufans.feats.hook
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.Application
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
 import android.os.Bundle
-import android.os.Looper
-import android.widget.TextView
+import android.view.View
 import im.majo.mikufans.ModuleSettings
-import im.majo.mikufans.R
 import im.majo.mikufans.feats.BaseRoamingHook
 import im.majo.mikufans.feats.RoamingEnv
+import im.majo.mikufans.feats.callMethod
 import im.majo.mikufans.feats.hookBefore
+import im.majo.mikufans.feats.methodsNamed
 import java.lang.ref.WeakReference
-import java.net.URI
-import java.util.Locale
+import java.lang.reflect.Modifier
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
+/**
+ * Body-text long press in comments, dynamics and the video introduction.
+ * Each entry is hooked individually so no global clipboard interception is
+ * needed, and link long presses keep their own earlier handlers.
+ */
 class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
     override fun startHook() {
+        if (!isSupportedHost()) return
         ensureActivityTracking()
-        val method = ClipboardManager::class.java.getDeclaredMethod("setPrimaryClip", ClipData::class.java)
+        val dialog = BodyCopyDialog(env, { topActivity?.get() })
+        var count = 0
+        count += hookCommentCopy(
+            "com.bilibili.app.comment3.ui.holder.handle.CommentContentRichTextHandler",
+            "comment3",
+            dialog,
+        )
+        count += hookCommentCopy(
+            "com.bilibili.app.comment3.ui.nextholder.handle.CommentNextContentRichTextHandler",
+            "comment3.next",
+            dialog,
+        )
+        count += hookVideoIntroduction(dialog)
+        count += hookDynamicDescCopy(
+            "com.bilibili.bplus.followinglist.module.item.desc.b",
+            "dynamic.desc",
+            dialog,
+        )
+        count += hookDynamicOpusDescCopy(dialog)
+        count += hookOpusTextCopy(dialog)
+        log("startHook: FreeCopy, methods=$count")
+    }
+
+    private fun hookCommentCopy(className: String, entry: String, dialog: BodyCopyDialog): Int {
+        val type = loadClass(className) ?: return 0
+        val itemType = loadClass("com.bilibili.app.comment3.data.model.CommentItem") ?: return 0
+        val candidates = type.methodsNamed("t").filter { method ->
+            Modifier.isStatic(method.modifiers) &&
+                method.returnType == Boolean::class.javaPrimitiveType &&
+                method.parameterCount == 6 &&
+                method.parameterTypes[2] == itemType &&
+                method.parameterTypes[5] == View::class.java
+        }.toList()
+        val method = candidates.singleOrNull()
+        if (method == null) {
+            log("FreeCopy skipped comment signature: $entry candidates=${candidates.size}")
+            return 0
+        }
         env.hookBefore(method) { param ->
             runCatching {
-                if (!isRemoveDirectCopyEnabled()) return@runCatching
-                if (OriginalCopyGuard.isAllowed()) return@runCatching
-
-                val clip = param.args.firstOrNull() as? ClipData ?: return@runCatching
-                val text = extractText(clip) ?: return@runCatching
-                if (isDialogSelectionCopy(text) || shouldBypassCopy(text)) return@runCatching
-
-                if (isEnhancedCopyEnabled() && !showCopyDialog(text, clip)) return@runCatching
-                param.result = null
+                if (!isContentCopyEnabled()) return@runCatching
+                val item = param.args.getOrNull(2) ?: return@runCatching
+                val raw = item.callMethod("l")?.callMethod("d") as? String ?: return@runCatching
+                if (shouldBypassBodyCopy(raw)) return@runCatching
+                if (dialog.show(raw)) param.result = true
             }.onFailure { throwable ->
-                log("FreeCopy hook error", throwable)
+                log("FreeCopy $entry failed: ${throwable.javaClass.simpleName}")
             }
         }
-        log("startHook: FreeCopy, methods=1")
+        return 1
+    }
+
+    private fun hookVideoIntroduction(dialog: BodyCopyDialog): Int {
+        val type = loadClass("com.bilibili.ship.theseus.ugc.intro.ugcheadline.UgcHeadlineService\$c") ?: return 0
+        val candidates = type.methodsNamed("x").filter { method ->
+            !Modifier.isStatic(method.modifiers) &&
+                method.returnType == Void.TYPE &&
+                method.parameterCount == 2 &&
+                method.parameterTypes[0] == Boolean::class.javaPrimitiveType &&
+                method.parameterTypes[1] == String::class.java
+        }.toList()
+        val method = candidates.singleOrNull()
+        if (method == null) {
+            log("FreeCopy skipped video introduction signature candidates=${candidates.size}")
+            return 0
+        }
+        env.hookBefore(method) { param ->
+            runCatching {
+                if (!isContentCopyEnabled()) return@runCatching
+                // x(true, ...) copies the AV id; only the body-text path is x(false, ...).
+                if (param.args.getOrNull(0) != false) return@runCatching
+                val raw = param.args.getOrNull(1) as? String ?: return@runCatching
+                if (shouldBypassBodyCopy(raw)) return@runCatching
+                if (dialog.show(raw)) param.result = null
+            }.onFailure { throwable ->
+                log("FreeCopy video introduction failed: ${throwable.javaClass.simpleName}")
+            }
+        }
+        return 1
+    }
+
+    private fun hookDynamicDescCopy(className: String, entry: String, dialog: BodyCopyDialog): Int {
+        val type = loadClass(className) ?: return 0
+        val candidates = type.methodsNamed("e").filter { method ->
+            method.returnType == Void.TYPE &&
+                method.parameterCount == 3 &&
+                method.parameterTypes[0] == Context::class.java
+        }.toList()
+        val method = candidates.singleOrNull()
+        if (method == null) {
+            log("FreeCopy skipped $entry signature candidates=${candidates.size}")
+            return 0
+        }
+        env.hookBefore(method) { param ->
+            runCatching {
+                if (!isContentCopyEnabled()) return@runCatching
+                val module = param.args.getOrNull(1) ?: return@runCatching
+                val manager = param.args.getOrNull(2) ?: return@runCatching
+                val data = module.callMethod("m0") ?: return@runCatching
+                val raw = manager.callMethod("z")?.callMethod("k", data) as? String ?: return@runCatching
+                if (shouldBypassBodyCopy(raw)) return@runCatching
+                if (dialog.show(raw)) param.result = null
+            }.onFailure { throwable ->
+                log("FreeCopy $entry failed: ${throwable.javaClass.simpleName}")
+            }
+        }
+        return 1
+    }
+
+    private fun hookDynamicOpusDescCopy(dialog: BodyCopyDialog): Int {
+        val type = loadClass("com.bilibili.bplus.followinglist.module.item.desc.d") ?: return 0
+        val candidates = type.methodsNamed("e").filter { method ->
+            method.returnType == Void.TYPE &&
+                method.parameterCount == 2 &&
+                method.parameterTypes[0] == Context::class.java
+        }.toList()
+        val method = candidates.singleOrNull()
+        if (method == null) {
+            log("FreeCopy skipped dynamic opus desc signature candidates=${candidates.size}")
+            return 0
+        }
+        env.hookBefore(method) { param ->
+            runCatching {
+                if (!isContentCopyEnabled()) return@runCatching
+                val raw = opusCopyText(param.args.getOrNull(1)) ?: return@runCatching
+                if (shouldBypassBodyCopy(raw)) return@runCatching
+                if (dialog.show(raw)) param.result = null
+            }.onFailure { throwable ->
+                log("FreeCopy dynamic opus desc failed: ${throwable.javaClass.simpleName}")
+            }
+        }
+        return 1
+    }
+
+    private fun hookOpusTextCopy(dialog: BodyCopyDialog): Int {
+        val type = loadClass("com.bilibili.bplus.followinglist.module.item.opustext.a") ?: return 0
+        val candidates = type.methodsNamed("f").filter { method ->
+            method.returnType == Boolean::class.javaPrimitiveType &&
+                method.parameterCount == 3 &&
+                method.parameterTypes[0] == Context::class.java
+        }.toList()
+        val method = candidates.singleOrNull()
+        if (method == null) {
+            log("FreeCopy skipped opus text signature candidates=${candidates.size}")
+            return 0
+        }
+        env.hookBefore(method) { param ->
+            runCatching {
+                if (!isContentCopyEnabled()) return@runCatching
+                val raw = opusCopyText(param.args.getOrNull(1)) ?: return@runCatching
+                if (shouldBypassBodyCopy(raw)) return@runCatching
+                if (dialog.show(raw)) param.result = true
+            }.onFailure { throwable ->
+                log("FreeCopy opus text failed: ${throwable.javaClass.simpleName}")
+            }
+        }
+        return 1
+    }
+
+    private fun opusCopyText(data: Any?): String? {
+        if (data == null) return null
+        val serviceType = loadClass("com.bilibili.bplus.followinglist.opus.OpusSpanService") ?: return null
+        val service = runCatching {
+            serviceType.getDeclaredField("a").apply { isAccessible = true }.get(null)
+        }.getOrNull() ?: return null
+        return service.callMethod("e", data) as? String
+    }
+
+    private fun loadClass(name: String): Class<*>? =
+        runCatching { classLoader.loadClass(name) }
+            .onFailure { log("FreeCopy class unavailable: ${name.substringAfterLast('.')}") }
+            .getOrNull()
+
+    private fun isContentCopyEnabled(): Boolean =
+        runCatching { ModuleSettings.isContentCopyEnabled(prefs) }.getOrDefault(false)
+
+    @Suppress("DEPRECATION")
+    private fun isSupportedHost(): Boolean {
+        if (env.packageName != TARGET_PACKAGE || env.processName != TARGET_PACKAGE) return false
+        val info = runCatching { env.hostContext.packageManager.getPackageInfo(TARGET_PACKAGE, 0) }
+            .getOrElse {
+                log("FreeCopy skipped: host version unavailable")
+                return false
+            }
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            info.versionCode.toLong()
+        }
+        if (info.versionName == TARGET_VERSION && code == TARGET_VERSION_CODE) return true
+        log("FreeCopy skipped: unsupported host version")
+        return false
     }
 
     private fun ensureActivityTracking() {
@@ -69,114 +247,13 @@ class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
         )
     }
 
-    private fun isRemoveDirectCopyEnabled(): Boolean =
-        ModuleSettings.isDisableLongPressCopyEnabled(prefs)
-
-    private fun isEnhancedCopyEnabled(): Boolean =
-        isRemoveDirectCopyEnabled() && ModuleSettings.isEnhanceLongPressCopyEnabled(prefs)
-
-    private fun extractText(clip: ClipData): CharSequence? =
-        clip.takeIf { it.itemCount > 0 }
-            ?.getItemAt(0)
-            ?.coerceToText(env.hostContext)
-            ?.takeIf { it.isNotBlank() }
-
-    private fun shouldBypassCopy(text: CharSequence): Boolean {
-        val value = text.toString().trim()
-        if (value.matches(BV_ID_REGEX)) return true
-        if (isLikelyShareText(value)) return true
-        return false
-    }
-
-    private fun isLikelyShareText(value: String): Boolean =
-        isTitledBilibiliShare(value) ||
-            ((value.startsWith("http://") || value.startsWith("https://")) &&
-                SHARE_LINK_HOSTS.any { value.contains(it, ignoreCase = true) })
-
-    private fun isDialogSelectionCopy(text: CharSequence): Boolean {
-        if (Looper.myLooper() != Looper.getMainLooper()) return false
-        val dialog = activeCopyDialog.get()?.get()?.takeIf { it.isShowing } ?: return false
-        val message = dialog.findViewById<TextView>(android.R.id.message) ?: return false
-        val start = minOf(message.selectionStart, message.selectionEnd)
-        val end = maxOf(message.selectionStart, message.selectionEnd)
-        if (start < 0 || end <= start || end > message.text.length) return false
-        return message.text.subSequence(start, end).toString() == text.toString()
-    }
-
-    private fun showCopyDialog(text: CharSequence, clip: ClipData): Boolean {
-        val activity = topActivity?.get()
-        if (activity == null || activity.isFinishing || activity.isDestroyed) {
-            log("FreeCopy skipped dialog because no foreground activity is available")
-            return false
-        }
-
-        val labels = runCatching {
-            val resources = env.hostContext.packageManager.getResourcesForApplication(xposed.moduleApplicationInfo)
-            resources.getString(R.string.free_copy_title) to resources.getString(R.string.free_copy_original_button)
-        }.onFailure { throwable ->
-            log("FreeCopy could not load module resources", throwable)
-        }.getOrNull() ?: return false
-
-        activity.runOnUiThread {
-            val shown = runCatching {
-                if (activity.isFinishing || activity.isDestroyed) return@runCatching false
-                if (activeCopyDialog.get()?.get()?.isShowing == true) return@runCatching false
-                val themeId = activity.resources.getIdentifier("AppTheme.Dialog.Alert", "style", activity.packageName)
-                val builder = if (themeId != 0) {
-                    AlertDialog.Builder(activity, themeId)
-                } else {
-                    AlertDialog.Builder(activity)
-                }
-
-                val dialog = builder
-                    .setTitle(labels.first)
-                    .setMessage(text)
-                    .setPositiveButton(labels.second) { _, _ ->
-                        val clipboard = activity.getSystemService(ClipboardManager::class.java)
-                        OriginalCopyGuard.allow {
-                            clipboard.setPrimaryClip(clip)
-                        }
-                    }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
-
-                val dialogReference = WeakReference(dialog)
-                activeCopyDialog.set(dialogReference)
-                dialog.setOnDismissListener { activeCopyDialog.compareAndSet(dialogReference, null) }
-                dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
-                true
-            }.onFailure { throwable ->
-                log("FreeCopy dialog error", throwable)
-            }.getOrDefault(false)
-            if (!shown) {
-                runCatching {
-                    val clipboard = env.hostContext.getSystemService(ClipboardManager::class.java)
-                    OriginalCopyGuard.allow { clipboard.setPrimaryClip(clip) }
-                }.onFailure { throwable ->
-                    log("FreeCopy could not restore original copy", throwable)
-                }
-            }
-        }
-        return true
-    }
-
     private companion object {
-        private val callbacksRegistered = AtomicBoolean(false)
-        private val activeCopyDialog = AtomicReference<WeakReference<AlertDialog>?>()
-        private val BV_ID_REGEX = Regex("""BV[a-zA-Z0-9]{10}""")
-        private val SHARE_LINK_HOSTS = listOf("bilibili.com", "b23.tv", "bili2233.cn")
+        const val TARGET_PACKAGE = "com.bilibili.app.in"
+        const val TARGET_VERSION = "3.20.4"
+        const val TARGET_VERSION_CODE = 8230800L
+        val callbacksRegistered = AtomicBoolean(false)
 
         @Volatile
-        private var topActivity: WeakReference<Activity>? = null
+        var topActivity: WeakReference<Activity>? = null
     }
 }
-
-internal fun isTitledBilibiliShare(text: String): Boolean {
-    val url = TITLED_SHARE_LINK.find(text)?.groupValues?.get(1) ?: return false
-    val host = runCatching { URI(url).host?.lowercase(Locale.ROOT) }.getOrNull() ?: return false
-    return host == "b23.tv" || host == "bili2233.cn" ||
-        host == "bilibili.com" || host.endsWith(".bilibili.com")
-}
-
-private val TITLED_SHARE_LINK = Regex("""^【[^\n]*】\s+(https?://\S+)\s*$""")
-

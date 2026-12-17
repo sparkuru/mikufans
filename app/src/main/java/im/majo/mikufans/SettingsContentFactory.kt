@@ -37,8 +37,7 @@ class SettingsContentFactory(
     private val homeRecommendItemCheckBoxes = mutableMapOf<String, CheckBox>()
     private val homeComponentCheckBoxes = mutableMapOf<String, CheckBox>()
     private val sponsorBlockCategoryButtons = mutableMapOf<String, Button>()
-    private lateinit var disableLongPressCopySwitch: Switch
-    private lateinit var enhanceLongPressCopySwitch: Switch
+    private lateinit var contentCopySwitch: Switch
     private lateinit var downloadThreadSwitch: Switch
     private lateinit var downloadConcurrencyRow: View
     private lateinit var downloadConcurrencySummary: TextView
@@ -160,30 +159,12 @@ class SettingsContentFactory(
     private fun copyRows(): List<View> {
         return listOf(
             createSwitchRow(
-                context.getString(R.string.copy_dynamic_external_link_title),
-                context.getString(R.string.copy_dynamic_external_link_summary),
-                ModuleSettings.KEY_COPY_DYNAMIC_EXTERNAL_LINK_ENABLED,
-                false,
-            ) { switch ->
-                switch.contentDescription = context.getString(R.string.copy_dynamic_external_link_title)
-                switch.minimumWidth = dp(48)
-                switch.minimumHeight = dp(48)
-            },
-            createSwitchRow(
-                context.getString(R.string.copy_disable_title),
-                context.getString(R.string.copy_disable_summary),
-                ModuleSettings.KEY_DISABLE_LONG_PRESS_COPY_ENABLED,
+                context.getString(R.string.copy_content_title),
+                context.getString(R.string.copy_content_summary),
+                ModuleSettings.KEY_CONTENT_COPY_ENABLED,
                 false,
             ) {
-                disableLongPressCopySwitch = it
-            },
-            createSwitchRow(
-                context.getString(R.string.copy_enhance_title),
-                context.getString(R.string.copy_enhance_summary),
-                ModuleSettings.KEY_ENHANCE_LONG_PRESS_COPY_ENABLED,
-                false,
-            ) {
-                enhanceLongPressCopySwitch = it
+                contentCopySwitch = it
             },
         )
     }
@@ -1088,7 +1069,6 @@ class SettingsContentFactory(
 
     private fun shouldRefreshAfterSwitchChanged(key: String): Boolean =
         key == ModuleSettings.KEY_PURIFY_STORY_VIDEO_AD_ENABLED ||
-            key == ModuleSettings.KEY_DISABLE_LONG_PRESS_COPY_ENABLED ||
             key == ModuleSettings.KEY_CUSTOM_BOTTOM_BAR_ENABLED ||
             key == ModuleSettings.KEY_CUSTOM_HOME_RECOMMEND_FILTER_ENABLED ||
             key == ModuleSettings.KEY_SKIP_VIDEO_AD_ENABLED ||
@@ -1125,8 +1105,8 @@ class SettingsContentFactory(
 
         val storyEnabled = ModuleSettings.isPurifyStoryVideoAdEnabled(prefs)
         val selectedTags = ModuleSettings.getPurifyStoryVideoAdTags(prefs)
-        val copyBaseEnabled = ModuleSettings.isDisableLongPressCopyEnabled(prefs)
-        val copyEnhanceEnabled = copyBaseEnabled && ModuleSettings.isEnhanceLongPressCopyEnabled(prefs)
+        ModuleSettings.migrateContentCopySetting(prefs)
+        val contentCopyEnabled = ModuleSettings.isContentCopyEnabled(prefs)
         val bottomBarEnabled = ModuleSettings.isCustomBottomBarEnabled(prefs)
         val hiddenBottomBarItems = ModuleSettings.getHiddenBottomBarItems(prefs)
         val homeRecommendFilterEnabled = ModuleSettings.isCustomHomeRecommendFilterEnabled(prefs)
@@ -1137,16 +1117,8 @@ class SettingsContentFactory(
         val sponsorBlockEnabled = ModuleSettings.isSkipVideoAdEnabled(prefs)
         val skipVideoAdAutoLikeEnabled = ModuleSettings.isSkipVideoAdAutoLikeEnabled(prefs)
 
-        if (!copyBaseEnabled && prefs.getBoolean(ModuleSettings.KEY_ENHANCE_LONG_PRESS_COPY_ENABLED, false)) {
-            prefs.edit().putBoolean(ModuleSettings.KEY_ENHANCE_LONG_PRESS_COPY_ENABLED, false).apply()
-        }
-
-        if (::disableLongPressCopySwitch.isInitialized) {
-            disableLongPressCopySwitch.isChecked = copyBaseEnabled
-        }
-        if (::enhanceLongPressCopySwitch.isInitialized) {
-            enhanceLongPressCopySwitch.isEnabled = copyBaseEnabled
-            enhanceLongPressCopySwitch.isChecked = copyEnhanceEnabled
+        if (::contentCopySwitch.isInitialized) {
+            contentCopySwitch.isChecked = contentCopyEnabled
         }
         val downloadEnabled = ModuleSettings.isCustomDownloadThreadEnabled(prefs)
         if (::downloadThreadSwitch.isInitialized) {

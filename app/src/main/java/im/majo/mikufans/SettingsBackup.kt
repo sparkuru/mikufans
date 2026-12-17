@@ -57,6 +57,7 @@ internal object SettingsBackup {
         ModuleSettings.KEY_BLOCK_LIVE_ROOM_QOE_POPUP_ENABLED,
         ModuleSettings.KEY_DISABLE_LONG_PRESS_COPY_ENABLED,
         ModuleSettings.KEY_ENHANCE_LONG_PRESS_COPY_ENABLED,
+        ModuleSettings.KEY_CONTENT_COPY_ENABLED,
         ModuleSettings.KEY_COPY_DYNAMIC_EXTERNAL_LINK_ENABLED,
         ModuleSettings.KEY_CUSTOM_BOTTOM_BAR_ENABLED,
         ModuleSettings.KEY_HIDE_HOME_TOP_BAR_PROMOTION_ENABLED,
@@ -234,10 +235,6 @@ internal object SettingsBackup {
                 else -> throw IllegalArgumentException("Unknown setting")
             }
         }
-        require(
-            result[ModuleSettings.KEY_ENHANCE_LONG_PRESS_COPY_ENABLED] != true ||
-                result[ModuleSettings.KEY_DISABLE_LONG_PRESS_COPY_ENABLED] == true,
-        )
         return result
     }
 

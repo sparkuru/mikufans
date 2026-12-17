@@ -7,6 +7,25 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class OriginalCopyGuardTest {
     @Test
+    fun `only an exact clipboard match consumes an external click`() {
+        val link = "https://example.org/path?sku=12&ref=1#item"
+        fun copy(read: () -> CharSequence?) = copyDynamicExternalLinkIfEligible(link, true) { value ->
+            OriginalCopyGuard.writeDynamicLink(value, write = {
+                check(OriginalCopyGuard.isDynamicLink() && OriginalCopyGuard.isAllowed())
+                check(it == link)
+            }, read = read)
+        }
+        assertFalse(copy { null })
+        assertFalse(copy { link.substringBefore('#') })
+        assertFalse(copy { link + " " })
+        assertFalse(copy { throw SecurityException() })
+        assertTrue(copy {
+            check(!OriginalCopyGuard.isDynamicLink() && !OriginalCopyGuard.isAllowed())
+            StringBuilder(link)
+        })
+    }
+
+    @Test
     fun `nested guards retain permission until the outer call ends`() {
         assertFalse(OriginalCopyGuard.isAllowed())
         OriginalCopyGuard.allow {

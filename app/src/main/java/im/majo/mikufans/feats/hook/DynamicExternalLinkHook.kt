@@ -6,10 +6,8 @@ import android.content.Context
 import android.os.Build
 import android.text.Spannable
 import android.view.MotionEvent
-import android.view.View
 import android.widget.TextView
 import android.widget.Toast
-import im.majo.mikufans.ModuleSettings
 import im.majo.mikufans.R
 import im.majo.mikufans.feats.BaseRoamingHook
 import im.majo.mikufans.feats.RoamingEnv
@@ -34,14 +32,13 @@ class DynamicExternalLinkHook(env: RoamingEnv) : BaseRoamingHook(env) {
             return
         }
 
-        val click = runCatching { spanType.getDeclaredMethod("onClick", View::class.java) }.getOrNull()
         val description = runCatching { spanType.getDeclaredField("b") }.getOrNull()
         val target = runCatching { descriptionType.getDeclaredField("c") }.getOrNull()
         val nodeType = runCatching { descriptionType.getDeclaredField("b") }.getOrNull()
         val goods = runCatching { descriptionType.getDeclaredField("i") }.getOrNull()
         val goodsTarget = runCatching { goodsType.getDeclaredField("b") }.getOrNull()
-        if (click == null || description == null || target == null || nodeType == null ||
-            goods == null || goodsTarget == null || click.returnType != Void.TYPE || Modifier.isStatic(click.modifiers) ||
+        if (description == null || target == null || nodeType == null ||
+            goods == null || goodsTarget == null ||
             description.type != descriptionType || target.type != String::class.java ||
             nodeType.type != Int::class.javaPrimitiveType || goods.type != goodsType ||
             goodsTarget.type != String::class.java ||
@@ -58,25 +55,6 @@ class DynamicExternalLinkHook(env: RoamingEnv) : BaseRoamingHook(env) {
             return
         }
 
-        env.hookBefore(click) { param ->
-            runCatching {
-                val view = param.args.firstOrNull() as? View ?: return@runCatching
-                if (!viewType.isInstance(view) || !ModuleSettings.isCopyDynamicExternalLinkEnabled(prefs)) return@runCatching
-                val span = param.thisObject ?: return@runCatching
-                val node = description.get(span) ?: return@runCatching
-                val raw = readDynamicLinkTarget(
-                    nodeType.getInt(node),
-                    readDescriptionUri = { target.get(node) as? String },
-                    readGoods = { goods.get(node) },
-                    readGoodsUri = { item -> goodsTarget.get(item) as? String },
-                ) ?: return@runCatching
-                val copied = copyDynamicExternalLinkIfEligible(raw, true) { link -> copyLink(view.context, link) }
-                if (!copied) return@runCatching
-                param.result = null
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) notifyCopied(view.context)
-            }.onFailure { log("DynamicExternalLink failed: ${it.javaClass.simpleName}") }
-        }
-        log("DynamicExternalLink installed, methods=1")
         val movement = classLoader.loadClass("com.bilibili.bplus.baseplus.widget.span.b")
         val touch = movement.getDeclaredMethod(
             "onTouchEvent", TextView::class.java, Spannable::class.java, MotionEvent::class.java,
@@ -106,6 +84,7 @@ class DynamicExternalLinkHook(env: RoamingEnv) : BaseRoamingHook(env) {
                 cancel.recycle()
             }
         }
+        log("DynamicExternalLink installed, longPress=1")
     }
 
     private fun installRichCommentPress() {
@@ -213,7 +192,11 @@ class DynamicExternalLinkHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
     private fun copyLink(context: Context, link: String) {
         val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
-        OriginalCopyGuard.preserveDynamicLink { clipboard.setPrimaryClip(ClipData.newPlainText("", link)) }
+        OriginalCopyGuard.writeDynamicLink(
+            link,
+            write = { clipboard.setPrimaryClip(ClipData.newPlainText("", it)) },
+            read = { clipboard.primaryClip?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.text },
+        )
     }
 
     private fun notifyCopied(context: Context) {

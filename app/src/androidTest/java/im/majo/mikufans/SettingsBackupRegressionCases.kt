@@ -11,8 +11,9 @@ internal object SettingsBackupRegressionCases {
         "settings backup round trip excludes credentials and cache" to { roundTrip(context) },
         "settings backup rejects malformed and incompatible files" to ::rejectMalformed,
         "settings backup validates types and numeric ranges" to ::rejectInvalidValues,
-        "settings backup rejects duplicate keys and invalid copy combination" to ::rejectDuplicatesAndInvariants,
+        "settings backup rejects duplicate keys" to ::rejectDuplicates,
         "settings backup restores legacy categories and preserves unrelated keys" to { restoreLegacy(context) },
+        "settings backup keeps an explicit unified copy value over legacy switches" to { restoreCopyPrecedence(context) },
         "settings backup rejects oversized content" to ::rejectOversized,
         "settings recovery pending and review notices update listeners" to { recoveryNoticeUpdates(context) },
         "settings recovery retains pending marker when status commit fails" to { recoveryMarkerFailure(context) },
@@ -24,6 +25,7 @@ internal object SettingsBackupRegressionCases {
                 .putBoolean(ModuleSettings.KEY_PURIFY_SHARE_ENABLED, true)
                 .putBoolean(ModuleSettings.KEY_DISABLE_LONG_PRESS_COPY_ENABLED, true)
                 .putBoolean(ModuleSettings.KEY_ENHANCE_LONG_PRESS_COPY_ENABLED, true)
+                .putBoolean(ModuleSettings.KEY_CONTENT_COPY_ENABLED, true)
                 .putInt(ModuleSettings.KEY_CUSTOM_DOWNLOAD_CONCURRENCY, 7)
                 .putStringSet(ModuleSettings.KEY_HIDDEN_BOTTOM_BAR_ITEMS, mutableSetOf("one", "two"))
                 .putString(ModuleSettings.KEY_LAST_ACCESS_KEY, "test-secret-marker")
@@ -40,6 +42,7 @@ internal object SettingsBackupRegressionCases {
         check(ModuleSettings.KEY_RUNTIME_HOST_PACKAGE !in decoded)
         check(ModuleSettings.KEY_KNOWN_BOTTOM_BAR_ITEMS !in decoded)
         check(decoded[ModuleSettings.KEY_PURIFY_SHARE_ENABLED] == true)
+        check(decoded[ModuleSettings.KEY_CONTENT_COPY_ENABLED] == true)
         check(decoded[ModuleSettings.KEY_CUSTOM_DOWNLOAD_CONCURRENCY] == 7)
         check(decoded[ModuleSettings.KEY_HIDDEN_BOTTOM_BAR_ITEMS] == setOf("one", "two"))
         check(SettingsBackup.encode(prefs) == encoded)
@@ -71,6 +74,7 @@ internal object SettingsBackupRegressionCases {
             "\"$concurrency\":2.0",
             "\"$concurrency\":\"2\"",
             "\"$share\":1",
+            "\"${ModuleSettings.KEY_CONTENT_COPY_ENABLED}\":1",
             "\"$mode\":4",
             "\"${ModuleSettings.KEY_SKIP_VIDEO_AD_MODE_PREFIX}unknown\":1",
             "\"$hidden\":[\"valid\",1]",
@@ -80,14 +84,10 @@ internal object SettingsBackupRegressionCases {
         ).forEach { check(runCatching { SettingsBackup.decode(json(it)) }.isFailure) }
     }
 
-    private fun rejectDuplicatesAndInvariants() {
+    private fun rejectDuplicates() {
         val share = ModuleSettings.KEY_PURIFY_SHARE_ENABLED
-        val enhance = ModuleSettings.KEY_ENHANCE_LONG_PRESS_COPY_ENABLED
-        val base = ModuleSettings.KEY_DISABLE_LONG_PRESS_COPY_ENABLED
         listOf(
             json("\"$share\":true,\"$share\":false"),
-            json("\"$enhance\":true"),
-            json("\"$base\":false,\"$enhance\":true"),
             """{"format":"mikufans-settings","format":"mikufans-settings","version":1,"settings":{}}""",
         ).forEach { check(runCatching { SettingsBackup.decode(it) }.isFailure) }
     }
@@ -104,22 +104,54 @@ internal object SettingsBackupRegressionCases {
                     .putString(ModuleSettings.KEY_RUNTIME_HOST_PACKAGE, "existing-runtime")
                     .commit(),
             )
-            val editor = destination.edit()
-            SettingsBackup.replacement(backup.values).forEach { (key, value) ->
-                when (value) {
-                    null -> editor.remove(key)
-                    is Boolean -> editor.putBoolean(key, value)
-                    is Int -> editor.putInt(key, value)
-                    is Set<*> -> editor.putStringSet(key, value.map { it as String }.toMutableSet())
-                    else -> error("unexpected fixture value")
-                }
-            }
-            check(editor.commit())
+            applyBackup(destination, backup.values)
             check(!destination.contains(modeKey))
             check(ModuleSettings.getSkipVideoAdMode(destination, "intro") == SkipVideoAdMode.AUTO_SKIP)
             check(destination.getString(ModuleSettings.KEY_LAST_ACCESS_KEY, null) == "existing-secret")
             check(destination.getString(ModuleSettings.KEY_RUNTIME_HOST_PACKAGE, null) == "existing-runtime")
         }
+    }
+
+    private fun restoreCopyPrecedence(context: Context) = withPreferences(context) { prefs ->
+        val unified = ModuleSettings.KEY_CONTENT_COPY_ENABLED
+        val base = ModuleSettings.KEY_DISABLE_LONG_PRESS_COPY_ENABLED
+        val enhance = ModuleSettings.KEY_ENHANCE_LONG_PRESS_COPY_ENABLED
+
+        check(
+            prefs.edit()
+                .putBoolean(unified, false)
+                .putBoolean(base, false)
+                .putBoolean(enhance, false)
+                .commit(),
+        )
+        val legacyOnly = SettingsBackup.decode(json("\"$base\":true,\"$enhance\":true")).values
+        applyBackup(prefs, legacyOnly)
+        check(!prefs.contains(unified))
+        check(ModuleSettings.isContentCopyEnabled(prefs))
+
+        val enhanceOnly = SettingsBackup.decode(json("\"$enhance\":true")).values
+        applyBackup(prefs, enhanceOnly)
+        check(!prefs.contains(unified))
+        check(ModuleSettings.isContentCopyEnabled(prefs))
+        check(SettingsBackup.decode(SettingsBackup.encode(prefs)).values[enhance] == true)
+
+        val explicitOff = SettingsBackup.decode(json("\"$unified\":false,\"$enhance\":true")).values
+        applyBackup(prefs, explicitOff)
+        check(!ModuleSettings.isContentCopyEnabled(prefs))
+    }
+
+    private fun applyBackup(prefs: SharedPreferences, values: Map<String, Any>) {
+        val editor = prefs.edit()
+        SettingsBackup.replacement(values).forEach { (key, value) ->
+            when (value) {
+                null -> editor.remove(key)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Set<*> -> editor.putStringSet(key, value.map { it as String }.toMutableSet())
+                else -> error("unexpected fixture value")
+            }
+        }
+        check(editor.commit())
     }
 
     private fun rejectOversized() {

@@ -106,6 +106,13 @@ internal object ShareLinkPurifier {
 
         page?.let { target.appendQueryParameter(PAGE, it) }
         time?.let { target.appendQueryParameter(TIME, it) }
+        // International 3.20.4 ignores t alone on video deep links. Derive its
+        // millisecond locator only from the selected time source, never a stale redirect.
+        if (progress == null && time != null && VIDEO_PATH.matches(source.path.orEmpty())) {
+            time.toLongOrNull()?.takeIf { it in 0L..(Int.MAX_VALUE / 1000L) }?.let { seconds ->
+                target.appendQueryParameter(START_PROGRESS, (seconds * 1000L).toString())
+            }
+        }
         progress?.let {
             target.appendQueryParameter(START_PROGRESS, it)
             if (time == null) {
@@ -145,6 +152,7 @@ internal object ShareLinkPurifier {
         return result
     }
 
+    private val VIDEO_PATH = Regex("/video/(?:BV[A-Za-z0-9]{10}|av[0-9]+)/?")
     private const val REDIRECT_TIMEOUT_MS = 5000
     private const val BV_ID_LENGTH = 12
     private const val BV_MASK = 2251799813685247L

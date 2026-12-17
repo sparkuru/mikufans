@@ -47,6 +47,7 @@ object ModuleSettings {
     const val KEY_BLOCK_LIVE_ROOM_QOE_POPUP_ENABLED = "block_live_room_qoe_popup_enabled"
     const val KEY_DISABLE_LONG_PRESS_COPY_ENABLED = "disable_long_press_copy_enabled"
     const val KEY_ENHANCE_LONG_PRESS_COPY_ENABLED = "enhance_long_press_copy_enabled"
+    const val KEY_CONTENT_COPY_ENABLED = "content_copy_enabled"
     const val KEY_COPY_DYNAMIC_EXTERNAL_LINK_ENABLED = "copy_dynamic_external_link_enabled"
     const val KEY_CUSTOM_BOTTOM_BAR_ENABLED = "custom_bottom_bar_enabled"
     const val KEY_HIDDEN_BOTTOM_BAR_ITEMS = "hidden_bottom_bar_items"
@@ -283,14 +284,34 @@ object ModuleSettings {
     fun isBlockLiveRoomQoePopupEnabled(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(KEY_BLOCK_LIVE_ROOM_QOE_POPUP_ENABLED, false)
 
-    fun isDisableLongPressCopyEnabled(prefs: SharedPreferences): Boolean =
-        prefs.getBoolean(KEY_DISABLE_LONG_PRESS_COPY_ENABLED, false)
+    /**
+     * Unified body-text copy switch. An explicit unified value always wins, so a
+     * switch turned off is not reopened by the legacy values after a restart.
+     * Older installations without it keep their legacy behavior: either of the
+     * two former body-copy switches being on means copy interception was active.
+     */
+    fun isContentCopyEnabled(prefs: SharedPreferences): Boolean =
+        if (prefs.contains(KEY_CONTENT_COPY_ENABLED)) {
+            prefs.getBoolean(KEY_CONTENT_COPY_ENABLED, false)
+        } else {
+            prefs.getBoolean(KEY_DISABLE_LONG_PRESS_COPY_ENABLED, false) ||
+                prefs.getBoolean(KEY_ENHANCE_LONG_PRESS_COPY_ENABLED, false)
+        }
 
-    fun isEnhanceLongPressCopyEnabled(prefs: SharedPreferences): Boolean =
-        prefs.getBoolean(KEY_ENHANCE_LONG_PRESS_COPY_ENABLED, false)
-
-    fun isCopyDynamicExternalLinkEnabled(prefs: SharedPreferences): Boolean =
-        prefs.getBoolean(KEY_COPY_DYNAMIC_EXTERNAL_LINK_ENABLED, false)
+    /**
+     * Folds the legacy body-copy switches into [KEY_CONTENT_COPY_ENABLED] once.
+     * The legacy keys are left untouched so old backups stay importable; later
+     * legacy edits are ignored because [isContentCopyEnabled] prefers the
+     * unified key. Returns whether a value was written.
+     */
+    fun migrateContentCopySetting(prefs: SharedPreferences): Boolean {
+        if (prefs.contains(KEY_CONTENT_COPY_ENABLED)) return false
+        val hasLegacyValue = prefs.contains(KEY_DISABLE_LONG_PRESS_COPY_ENABLED) ||
+            prefs.contains(KEY_ENHANCE_LONG_PRESS_COPY_ENABLED)
+        if (!hasLegacyValue) return false
+        prefs.edit().putBoolean(KEY_CONTENT_COPY_ENABLED, isContentCopyEnabled(prefs)).apply()
+        return true
+    }
 
     fun isPurifyShareEnabled(prefs: SharedPreferences): Boolean =
         prefs.getBoolean(KEY_PURIFY_SHARE_ENABLED, false)

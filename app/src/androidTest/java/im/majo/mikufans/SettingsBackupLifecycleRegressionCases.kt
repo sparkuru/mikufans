@@ -241,11 +241,6 @@ internal object SettingsBackupLifecycleRegressionCases {
 
     private fun prepare(instrumentation: Instrumentation): SettingsBackupController {
         val context = instrumentation.targetContext
-        val prefs = context.getSharedPreferences(ModuleSettings.PREFS_NAME, 0)
-        check(
-            prefs.getBoolean(ModuleSettings.KEY_DISABLE_LONG_PRESS_COPY_ENABLED, false) ||
-                !prefs.getBoolean(ModuleSettings.KEY_ENHANCE_LONG_PRESS_COPY_ENABLED, false),
-        ) { "fixture not run: existing copy settings need review before opening settings" }
         val controller = (context.applicationContext as MikufansApplication).settingsBackupController
         onMain(instrumentation) { assertIdle(controller) }
         return controller

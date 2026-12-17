@@ -58,7 +58,7 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
                 assertEquals("https://b23.tv/example", request)
                 "$VIDEO?p=1&t=10&start_progress=10000&share_source=test#target"
             }
-            assertVideo(actual, mapOf("p" to "2", "t" to "37"))
+            assertVideo(actual, mapOf("p" to "2", "t" to "37", "start_progress" to "37000"))
         },
         "bili2233 progress overrides redirect time as one source" to {
             val actual = ShareLinkPurifier.purifyLink(
@@ -80,7 +80,7 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
             val actual = ShareLinkPurifier.purifyLink("https://b23.tv/example?t=37", false) {
                 "$VIDEO?p=3&t=10&start_progress=10000"
             }
-            assertVideo(actual, mapOf("p" to "3", "t" to "37"))
+            assertVideo(actual, mapOf("p" to "3", "t" to "37", "start_progress" to "37000"))
         },
         "redirect progress supplies time when short link has no locator" to {
             val actual = ShareLinkPurifier.purifyLink("https://b23.tv/example?share_source=test", false) {
@@ -92,7 +92,7 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
             val actual = ShareLinkPurifier.purifyLink("https://b23.tv/example?p=&t=%20", false) {
                 "$VIDEO?p=2&t=15"
             }
-            assertVideo(actual, mapOf("p" to "2", "t" to "15"))
+            assertVideo(actual, mapOf("p" to "2", "t" to "15", "start_progress" to "15000"))
         },
         "null redirect preserves the entire original link" to {
             assertFallback { null }
@@ -121,13 +121,28 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
                 false,
                 ::unexpectedResolution,
             )
-            assertVideo(actual, mapOf("p" to "2", "t" to "37"))
+            assertVideo(actual, mapOf("p" to "2", "t" to "37", "start_progress" to "37000"))
         },
         "ordinary-link mode still converts resolved BV links to AV" to {
             val actual = ShareLinkPurifier.purifyLink("https://b23.tv/example?p=2", true) {
                 "$VIDEO?p=1&share_source=test"
             }
             assertEquals("https://www.bilibili.com/video/av80433022?p=2&unique_k=2333", actual)
+        },
+        "bili2233 time reaches the international AV player without stale progress" to {
+            val actual = ShareLinkPurifier.purifyLink("https://bili2233.cn/example?p=3&t=37", true) {
+                "https://www.bilibili.com/video/BV1MW411H79p?p=1&start_progress=9000&share_source=test"
+            }
+            assertEquals("https://www.bilibili.com/video/av18994029?p=3&t=37&start_progress=37000&unique_k=2333", actual)
+        },
+        "derive progress only for bounded video timestamps" to {
+            for (time in listOf("-1", "2147484", "9223372036854775807", "invalid")) {
+                assertVideo(ShareLinkPurifier.purifyLink("$VIDEO?t=$time", false), mapOf("t" to time))
+            }
+            val other = "https://www.bilibili.com/read/cv123?t=37"
+            assertEquals("$other&unique_k=2333", ShareLinkPurifier.purifyLink(other, false))
+            val av = "https://www.bilibili.com/video/av18994029/?t=83"
+            assertEquals("$av&start_progress=83000&unique_k=2333", ShareLinkPurifier.purifyLink(av, false))
         },
         "ordinary third-party links retain their query and fragment" to {
             val original = "https://example.com/item?p=2&t=37&token=public-fixture#marker"
@@ -146,7 +161,7 @@ class ShareLinkPurifierTestRunner : Instrumentation() {
         },
         "share text preserves punctuation and third-party links" to {
             val original = "观看：https://b23.tv/example?p=2&t=37）。\n外链 https://example.com/item?id=3。"
-            val expected = "观看：$VIDEO?p=2&t=37&unique_k=2333）。\n外链 https://example.com/item?id=3。"
+            val expected = "观看：$VIDEO?p=2&t=37&start_progress=37000&unique_k=2333）。\n外链 https://example.com/item?id=3。"
             val actual = ShareLinkPurifier.purifyText(original, false) { "$VIDEO?p=1&t=10" }
             assertEquals(expected, actual)
         },
