@@ -19,22 +19,27 @@ class BottomBarHook(env: RoamingEnv) : BaseRoamingHook(env) {
         parserMethods.forEach { method ->
             env.hookAfter(method) { param ->
                 runCatching {
-                    dispatch(param.result)?.let { updated ->
-                        if (updated !== param.result) {
-                            param.result = updated
+                    // A parser must return the original response envelope. Only tab
+                    // models own navigation items. Other lists may be favorite IDs.
+                    val tabs = unwrap(param.result) ?: return@runCatching
+                    if (tabs is List<*>) return@runCatching
+                    if (env.packageName == "com.bilibili.app.in") {
+                        if (tabs.javaClass.name in TAB_RESPONSE_CLASSES) {
+                            tabs.getObjectField("tabData")?.readMutableList("bottom")?.let(::filterBottomItems)
                         }
+                    } else if (tabs.isTabResponse()) {
+                        tabs.extractBottomItems()?.let(::filterBottomItems)
                     }
+                }.onFailure {
+                    log("Bottom bar processor failed at ${method.declaringClass.name}.${method.name}", it)
                 }
-                    .onFailure {
-                        log("Bottom bar processor failed at ${method.declaringClass.name}.${method.name}", it)
-                    }
-                }
+            }
         }
 
         resourceMethods.forEach { method ->
             env.hookAfter(method) { param ->
                 runCatching {
-                    dispatch(param.result)?.let { updated ->
+                    filterResourceList(param.result)?.let { updated ->
                         if (updated !== param.result) {
                             param.result = updated
                         }
@@ -149,22 +154,15 @@ class BottomBarHook(env: RoamingEnv) : BaseRoamingHook(env) {
         else -> typeName.from(classLoader)
     }
 
-    private fun dispatch(rawResult: Any?): Any? {
-        val result = unwrap(rawResult) ?: return null
-        val bottom = when (result) {
-            is MutableList<*> -> {
-                @Suppress("UNCHECKED_CAST")
-                result as MutableList<Any?>
-            }
+    private fun filterResourceList(result: Any?): List<*>? {
+        if (result !is List<*>) return null
+        @Suppress("UNCHECKED_CAST")
+        val bottom = result as? MutableList<Any?> ?: result.toMutableList()
+        filterBottomItems(bottom)
+        return bottom
+    }
 
-            is List<*> -> result.toMutableList() as MutableList<Any?>
-
-            else -> {
-                if (!result.isTabResponse()) return null
-                result.extractBottomItems() ?: return null
-            }
-        }
-
+    private fun filterBottomItems(bottom: MutableList<Any?>) {
         val hiddenIds = ModuleSettings.getHiddenBottomBarItems(prefs)
         val enabled = ModuleSettings.isCustomBottomBarEnabled(prefs)
         val knownItems = linkedSetOf<String>()
@@ -182,7 +180,6 @@ class BottomBarHook(env: RoamingEnv) : BaseRoamingHook(env) {
         }
 
         saveKnownItems(knownItems)
-        return if (result is List<*> && result !is MutableList<*>) bottom else result
     }
 
     private fun unwrap(result: Any?): Any? {
