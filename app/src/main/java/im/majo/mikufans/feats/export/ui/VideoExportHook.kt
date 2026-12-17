@@ -22,6 +22,8 @@ import im.majo.mikufans.feats.hookAfter
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -38,6 +40,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private val installing: MutableSet<Activity> = Collections.synchronizedSet(
         Collections.newSetFromMap(WeakHashMap<Activity, Boolean>()),
     )
+    private val resumed = Collections.newSetFromMap(WeakHashMap<Activity, Boolean>())
     private val leftoverReported = AtomicBoolean(false)
     private val lifecycleRegistered = AtomicBoolean(false)
 
@@ -69,7 +72,8 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
     override fun startHook() {
         if (env.packageName != HOST_PACKAGE || env.processName != env.packageName) return
-        if (!ModuleSettings.isVideoExportEnabled(prefs)) {
+        val exportEnabled = ModuleSettings.isVideoExportEnabled(prefs)
+        if (!exportEnabled && !prefs.getBoolean(ModuleSettings.KEY_LOCAL_API_ENABLED, false)) {
             log("VideoExport skipped: disabled by setting")
             return
         }
@@ -103,7 +107,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         }
         identityReader = reader
         playerIdentity = SkipVideoAdInternational3204.resolve(classLoader)
-        flow = ExportFlow(env, mainHandler)
+        if (exportEnabled) flow = ExportFlow(env, mainHandler)
         runCatching {
             constructor.isAccessible = true
             env.hookAfter(constructor) { param ->
@@ -115,6 +119,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
             return
         }
         registerPageLifecycle()
+        if (lifecycleRegistered.get()) activeHook = WeakReference(this)
         log("startHook: VideoExport, methods=1")
     }
 
@@ -135,10 +140,15 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val callbacks = object : PageLifecycleCallbacks() {
             override fun onActivityResumed(activity: Activity) {
                 if (activity.javaClass.name != DETAILS_ACTIVITY) return
+                resumed.add(activity)
                 runCatching { flow?.attachProgress(activity) }
                     .onFailure { error ->
                         log("VideoExport progress rebind failed: ${error.javaClass.simpleName}", null)
                     }
+            }
+
+            override fun onActivityPaused(activity: Activity) {
+                resumed.remove(activity)
             }
 
             override fun onActivityStopped(activity: Activity) {
@@ -210,6 +220,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (!reader.accepts(repository)) return
 
         menuServices[activity] = WeakReference(service)
+        if (flow == null) return
         flow?.prepare(activity)
         installEntry(activity)
         // The menu service is rebuilt with the page, so this path also restores the
@@ -397,19 +408,90 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         }
     }
 
-    private companion object {
-        const val HOST_PACKAGE = "com.bilibili.app.in"
-        const val HOST_VERSION_NAME = "3.20.4"
-        const val HOST_VERSION_CODE = 8_230_800L
-        const val MENU_SERVICE = "com.bilibili.ship.theseus.united.page.toolbar.MenuService"
-        const val ARCHIVE_REPOSITORY = "com.bilibili.ship.theseus.united.page.view.a"
-        const val DETAILS_ACTIVITY = "com.bilibili.ship.theseus.detail.UnitedBizDetailsActivity"
-        const val ACTIVITY_FIELD = "b"
-        const val REPOSITORY_FIELD = "d"
-        const val OVERFLOW_ID_NAME = "toolbar_action_overflow"
-        const val PLAYER_SEEK_WIDGET = "com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3"
-        val COMMENT_CONTAINER_IDS = listOf("comment_container", "comment_bottom_sheet")
-        const val MAX_INSTALL_ATTEMPTS = 40
-        const val INSTALL_RETRY_MS = 150L
+    private fun requestOnMain(bvid: String, reply: CompletableFuture<String>): String? {
+        if (!ModuleSettings.isVideoExportEnabled(prefs)) return "disabled"
+        val export = flow ?: return "not_ready"
+        if (export.isBusy()) return "busy"
+        val activity = resumed.singleOrNull { isActivityAlive(it) && it.hasWindowFocus() }
+            ?: return "not_ready"
+        val service = menuServices[activity]?.get() ?: return "not_ready"
+        val archive = identityReader?.read(service) ?: return "not_ready"
+        if (archive.bvid != bvid) return "video_mismatch"
+        val part = currentPartIdentity(activity)
+        if (part != null && part.first != archive.aid) return "video_mismatch"
+        val identity = if (part == null) archive else archive.copy(cid = part.second)
+        if (reply.isDone) return "not_ready"
+        val dialog = export.showExportMenu(activity, identity) ?: return "not_ready"
+        if (!dialog.isShowing) return "not_ready"
+        // A timeout during show() must not leave a prompt behind.
+        if (!reply.complete("confirmation_required")) dialog.dismiss()
+        return null
+    }
+
+    companion object {
+        @Volatile
+        private var activeHook: WeakReference<VideoExportHook>? = null
+
+        /** Resolve the foreground archive on the UI thread. Only the immutable
+         * protobuf is passed back to the API worker, never an Activity or View. */
+        internal fun foregroundReply(bvid: String): Any? {
+            val hook = activeHook?.get() ?: return null
+            if (Looper.myLooper() == Looper.getMainLooper()) return null
+            val result = CompletableFuture<Any?>()
+            val read = Runnable {
+                result.complete(runCatching {
+                    val page = hook.resumed.singleOrNull { isActivityAlive(it) && it.hasWindowFocus() }
+                        ?: return@runCatching null
+                    val service = hook.menuServices[page]?.get() ?: return@runCatching null
+                    val identity = hook.identityReader?.read(service) ?: return@runCatching null
+                    if (identity.bvid != bvid) return@runCatching null
+                    val playing = hook.currentPartIdentity(page)
+                    if (playing != null && playing.first != identity.aid) return@runCatching null
+                    service.getObjectField(REPOSITORY_FIELD)?.getObjectField("b")
+                }.getOrNull())
+            }
+            if (!hook.mainHandler.post(read)) return null
+            return try {
+                result.get(1500, TimeUnit.MILLISECONDS)
+            } catch (error: Exception) {
+                hook.mainHandler.removeCallbacks(read)
+                if (error is InterruptedException) Thread.currentThread().interrupt()
+                null
+            }
+        }
+
+        internal fun requestExportMenu(bvid: String): String {
+            val hook = activeHook?.get() ?: return "not_ready"
+            if (Looper.myLooper() == Looper.getMainLooper()) return "not_ready"
+            val reply = CompletableFuture<String>()
+            val request = Runnable {
+                if (!reply.isDone) {
+                    runCatching { hook.requestOnMain(bvid, reply) }.getOrDefault("not_ready")?.let { reply.complete(it) }
+                }
+            }
+            if (!hook.mainHandler.post(request)) return "not_ready"
+            return try {
+                reply.get(1500, TimeUnit.MILLISECONDS)
+            } catch (error: Exception) {
+                reply.complete("not_ready")
+                hook.mainHandler.removeCallbacks(request)
+                if (error is InterruptedException) Thread.currentThread().interrupt()
+                reply.getNow("not_ready")
+            }
+        }
+
+        private const val HOST_PACKAGE = "com.bilibili.app.in"
+        private const val HOST_VERSION_NAME = "3.20.4"
+        private const val HOST_VERSION_CODE = 8_230_800L
+        private const val MENU_SERVICE = "com.bilibili.ship.theseus.united.page.toolbar.MenuService"
+        private const val ARCHIVE_REPOSITORY = "com.bilibili.ship.theseus.united.page.view.a"
+        private const val DETAILS_ACTIVITY = "com.bilibili.ship.theseus.detail.UnitedBizDetailsActivity"
+        private const val ACTIVITY_FIELD = "b"
+        private const val REPOSITORY_FIELD = "d"
+        private const val OVERFLOW_ID_NAME = "toolbar_action_overflow"
+        private const val PLAYER_SEEK_WIDGET = "com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3"
+        private val COMMENT_CONTAINER_IDS = listOf("comment_container", "comment_bottom_sheet")
+        private const val MAX_INSTALL_ATTEMPTS = 40
+        private const val INSTALL_RETRY_MS = 150L
     }
 }

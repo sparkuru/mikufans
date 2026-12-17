@@ -2,6 +2,7 @@ package im.majo.mikufans.feats.hook
 
 import im.majo.mikufans.ModuleSettings
 import im.majo.mikufans.feats.BaseRoamingHook
+import im.majo.mikufans.feats.api.LoadedComments
 import im.majo.mikufans.feats.RoamingEnv
 import im.majo.mikufans.feats.from
 import im.majo.mikufans.feats.getObjectField
@@ -304,6 +305,7 @@ class VideoCommentHook(env: RoamingEnv) : BaseRoamingHook(env) {
             env.hookBefore(onNext) { param ->
                 runCatching {
                     val reply = param.args.firstOrNull() ?: return@runCatching
+                    runCatching { LoadedComments.capture(reply) }
                     val removeQoe = ModuleSettings.isCommentNoQoeEnabled(prefs)
                     val removeOperation = ModuleSettings.isCommentNoOperationEnabled(prefs)
                     if (!removeQoe && !removeOperation) return@runCatching

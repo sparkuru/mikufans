@@ -128,6 +128,10 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
     )
 
     @Synchronized
+    internal fun setLocalApiEnabled(context: Context, enabled: Boolean): CoordinatedWriteResult =
+        setBooleanPreference(context, ModuleSettings.KEY_LOCAL_API_ENABLED, false, enabled)
+
+    @Synchronized
     internal fun setReduceTelemetryEnabled(context: Context, enabled: Boolean): CoordinatedWriteResult = setBooleanPreference(
         context,
         ModuleSettings.KEY_REDUCE_TELEMETRY_ENABLED,

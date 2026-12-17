@@ -40,6 +40,7 @@ object ModuleSettings {
     const val KEY_PURIFY_STORY_VIDEO_AD_BLOCKED_COUNT = "purify_story_video_ad_blocked_count"
     const val KEY_CUSTOM_DOWNLOAD_THREAD_ENABLED = "custom_download_thread_enabled"
     const val KEY_CUSTOM_DOWNLOAD_CONCURRENCY = "custom_download_concurrency"
+    const val KEY_LOCAL_API_ENABLED = "local_api_enabled"
     const val KEY_VIDEO_EXPORT_ENABLED = "video_export_enabled"
     const val DEFAULT_VIDEO_EXPORT_ENABLED = true
     const val KEY_SKIP_MINI_GAME_REWARD_AD_ENABLED = "skip_mini_game_reward_ad_enabled"
