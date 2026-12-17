@@ -579,3 +579,39 @@ Verified clipboard writes and success Toast on PLR110. Archived with outstanding
 ### Status
 
 [OK] **Completed**
+
+
+## Session 19: Android 15 统一复制、冷启动同步与 README backlog 验收
+<!-- trellis-session: v=2 fp=6bd8d3171ec504d5 -->
+
+**Date**: 2026-12-17
+**Task**: Android 15 统一复制、冷启动同步与 README backlog 验收
+**Branch**: `magical-mirai`
+
+### Summary
+
+xagapro 国际版 3.20.4 三处正文复制、失败回退、模块进程退出、已有配置重启读取和 Thanox 阻止同步后的恢复均已核对。19 个任务按原范围归档。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `9b04381` | fix: surface unsynced local settings until a full remote write succeeds |
+| `d1f27a4` | fix: unify selectable body copy and preserve link and share behavior |
+| `13260c5` | fix: keep favorites responses out of bottom tab filtering |
+| `df53299` | fix: track export stages and handle cancellation and target failures |
+| `da73bb2` | feat: add shell-only local video queries and foreground export confirmation |
+| `0d70cd0` | feat: prepare a single user-confirmed message for selected videos |
+| `f99d386` | feat: restore regions and connect live controls, forwarding and local API settings |
+
+### Testing
+
+- [OK] JVM 324，Android 15 和 11 各 79 项，Lint 0 错误 21 警告。Android 11 仅设置端。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 真实发送须另行授权。待补首次 Vector 同步、直播互动与投票、其他手机适配。
