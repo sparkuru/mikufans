@@ -26,7 +26,7 @@ class SettingsWriteCoordinationTest {
                     localWritten.countDown()
                     check(releaseNormal.await(5, TimeUnit.SECONDS))
                 },
-                writeRemote = { remote.set("normal") },
+                writeRemote = { remote.set("normal"); true },
             )
         }
         val restore = controlledThread(failure) {
@@ -76,7 +76,7 @@ class SettingsWriteCoordinationTest {
             normalStarted.countDown()
             ModuleRemotePreferences.writeCoordinated(
                 writeLocal = { local.set("normal") },
-                writeRemote = { remote.set("normal") },
+                writeRemote = { remote.set("normal"); true },
             )
         }
 
@@ -103,11 +103,48 @@ class SettingsWriteCoordinationTest {
         var remoteCalled = false
         val result = ModuleRemotePreferences.writeCoordinated(
             writeLocal = { false },
-            writeRemote = { remoteCalled = true },
+            writeRemote = { remoteCalled = true; true },
         )
 
         assertFalse(result)
         assertTrue(remoteCalled)
+    }
+
+    @Test
+    fun `an unconfirmed remote write records the settings notice`() {
+        var marked = false
+        val result = ModuleRemotePreferences.writeCoordinated(
+            writeLocal = { "local" },
+            writeRemote = { false },
+            onRemoteUnconfirmed = { marked = true },
+        )
+
+        assertEquals("local", result)
+        assertTrue(marked)
+    }
+
+    @Test
+    fun `a confirmed remote write leaves no settings notice`() {
+        var marked = false
+        ModuleRemotePreferences.writeCoordinated(
+            writeLocal = { true },
+            writeRemote = { true },
+            onRemoteUnconfirmed = { marked = true },
+        )
+
+        assertFalse(marked)
+    }
+
+    @Test
+    fun `a thrown remote write is treated as unconfirmed`() {
+        var marked = false
+        ModuleRemotePreferences.writeCoordinated(
+            writeLocal = { true },
+            writeRemote = { error("framework unavailable") },
+            onRemoteUnconfirmed = { marked = true },
+        )
+
+        assertTrue(marked)
     }
 
     private fun controlledThread(failure: AtomicReference<Throwable?>, action: () -> Unit): Thread = Thread {

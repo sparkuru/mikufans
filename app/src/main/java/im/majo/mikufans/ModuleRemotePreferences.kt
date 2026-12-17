@@ -53,6 +53,7 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
             },
             isPending = { recovery != null && SettingsRecoveryStorage.notice(recovery) == SettingsRecoveryNotice.PENDING },
             finishRecovery = { recovery != null && SettingsRecoveryStorage.finishRecovery(recovery) },
+            clearUnsynced = { recovery != null && SettingsRecoveryStorage.clearUnsynced(recovery) },
         )
     }
 
@@ -63,21 +64,26 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
         writeRemote: (T) -> Boolean,
         isPending: () -> Boolean,
         finishRecovery: () -> Boolean,
-    ): Boolean = syncWithPendingRecovery(
-        isPending = isPending,
-        syncRemote = {
-            val local = readLocal()
-            // SharedPreferences can change in memory even when an earlier commit failed.
-            // Confirm that exact snapshot on disk before it can clear a pending recovery.
-            if (isPending() && !confirmLocal(local)) false else writeRemote(local)
-        },
-        finishRecovery = finishRecovery,
-    )
+        clearUnsynced: () -> Unit = {},
+    ): Boolean {
+        val synced = syncWithPendingRecovery(
+            isPending = isPending,
+            syncRemote = {
+                val local = readLocal()
+                // SharedPreferences can change in memory even when an earlier commit failed.
+                // Confirm that exact snapshot on disk before it can clear a pending recovery.
+                if (isPending() && !confirmLocal(local)) false else writeRemote(local)
+            },
+            finishRecovery = finishRecovery,
+        )
+        if (synced) runCatching(clearUnsynced)
+        return synced
+    }
 
     @Synchronized
-    fun applyOperations(operations: List<PreferenceOperation>) {
-        if (operations.isEmpty()) return
-        withRemoteEditor { editor ->
+    fun applyOperations(operations: List<PreferenceOperation>): Boolean {
+        if (operations.isEmpty()) return true
+        return withRemoteEditor { editor ->
             operations.forEach { operation ->
                 when (operation) {
                     PreferenceOperation.Clear -> editor.clear()
@@ -89,10 +95,20 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
     }
 
     @Synchronized
-    internal fun <T> writeCoordinated(writeLocal: () -> T, writeRemote: () -> Unit): T {
+    internal fun <T> writeCoordinated(
+        writeLocal: () -> T,
+        writeRemote: () -> Boolean,
+        onRemoteUnconfirmed: () -> Unit = {},
+    ): T {
         val result = writeLocal()
-        writeRemote()
+        if (!runCatching(writeRemote).getOrDefault(false)) runCatching(onRemoteUnconfirmed)
         return result
+    }
+
+    /** Keeps the settings page notice while a local change is missing from the remote store. */
+    @Synchronized
+    internal fun markSettingsUnsynced() {
+        appContext?.let { SettingsRecoveryStorage.markUnsynced(SettingsRecoveryStorage.preferences(it)) }
     }
 
     @Synchronized
@@ -134,7 +150,7 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
                 .getOrElse { return SettingsRestoreResult.ROLLED_BACK }
         }
         val recovery = SettingsRecoveryStorage.preferences(context)
-        return restoreWithPendingRecovery(
+        val result = restoreWithPendingRecovery(
             begin = { SettingsRecoveryStorage.begin(recovery) },
             finishImport = { SettingsRecoveryStorage.finishImport(recovery) },
             restore = {
@@ -148,6 +164,9 @@ object ModuleRemotePreferences : XposedServiceHelper.OnServiceListener {
                 )
             },
         )
+        // A confirmed restore wrote both stores, so an older ordinary-write notice is stale.
+        if (result == SettingsRestoreResult.SUCCESS) SettingsRecoveryStorage.clearUnsynced(recovery)
+        return result
     }
 
     private fun commitPreferenceChanges(prefs: SharedPreferences, changes: Map<String, Any?>): Boolean {

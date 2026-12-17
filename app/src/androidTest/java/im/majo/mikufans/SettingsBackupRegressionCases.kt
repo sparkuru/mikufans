@@ -133,7 +133,7 @@ internal object SettingsBackupRegressionCases {
             when (SettingsRecoveryStorage.notice(changed)) {
                 SettingsRecoveryNotice.PENDING -> pendingNotified.countDown()
                 SettingsRecoveryNotice.REVIEW -> reviewNotified.countDown()
-                SettingsRecoveryNotice.NONE -> Unit
+                SettingsRecoveryNotice.UNSYNCED, SettingsRecoveryNotice.NONE -> Unit
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)

@@ -72,17 +72,20 @@ class ReadableModulePreferences(
             ModuleRemotePreferences.writeCoordinated(
                 writeLocal = { editor.apply() },
                 writeRemote = ::syncRemote,
+                onRemoteUnconfirmed = { ModuleRemotePreferences.markSettingsUnsynced() },
             )
         }
 
         override fun commit(): Boolean = ModuleRemotePreferences.writeCoordinated(
             writeLocal = { editor.commit() },
             writeRemote = ::syncRemote,
+            onRemoteUnconfirmed = { ModuleRemotePreferences.markSettingsUnsynced() },
         )
 
-        private fun syncRemote() {
-            ModuleRemotePreferences.applyOperations(operations)
+        private fun syncRemote(): Boolean {
+            val synced = ModuleRemotePreferences.applyOperations(operations)
             operations.clear()
+            return synced
         }
     }
 }

@@ -3,23 +3,54 @@ package im.majo.mikufans
 import android.content.Context
 import android.content.SharedPreferences
 
-internal enum class SettingsRecoveryNotice { NONE, PENDING, REVIEW }
+internal enum class SettingsRecoveryNotice { NONE, PENDING, UNSYNCED, REVIEW }
+
+/**
+ * Import recovery is the most urgent notice. An ordinary write that never reached the
+ * remote store yields to it but is still shown before the post-recovery review.
+ */
+internal fun recoveryNotice(pending: Boolean, unsynced: Boolean, review: Boolean): SettingsRecoveryNotice =
+    when {
+        pending -> SettingsRecoveryNotice.PENDING
+        unsynced -> SettingsRecoveryNotice.UNSYNCED
+        review -> SettingsRecoveryNotice.REVIEW
+        else -> SettingsRecoveryNotice.NONE
+    }
 
 internal object SettingsRecoveryStorage {
     private const val PREFERENCES_NAME = "settings_restore_recovery"
     private const val KEY_PENDING = "pending_sync"
+    private const val KEY_UNSYNCED = "unsynced_settings"
     private const val KEY_REVIEW = "review_settings"
 
     fun preferences(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     fun notice(preferences: SharedPreferences): SettingsRecoveryNotice = runCatching {
-        when {
-            preferences.getBoolean(KEY_PENDING, false) -> SettingsRecoveryNotice.PENDING
-            preferences.getBoolean(KEY_REVIEW, false) -> SettingsRecoveryNotice.REVIEW
-            else -> SettingsRecoveryNotice.NONE
-        }
+        recoveryNotice(
+            pending = preferences.getBoolean(KEY_PENDING, false),
+            unsynced = preferences.getBoolean(KEY_UNSYNCED, false),
+            review = preferences.getBoolean(KEY_REVIEW, false),
+        )
     }.getOrDefault(SettingsRecoveryNotice.PENDING)
+
+    /** Records that a local settings change may not have reached the remote store. */
+    fun markUnsynced(preferences: SharedPreferences): Boolean = runCatching {
+        if (preferences.getBoolean(KEY_UNSYNCED, false)) {
+            true
+        } else {
+            preferences.edit().putBoolean(KEY_UNSYNCED, true).commit()
+        }
+    }.getOrDefault(false)
+
+    /** Clears the notice only after a complete local snapshot reached the remote store. */
+    fun clearUnsynced(preferences: SharedPreferences): Boolean = runCatching {
+        if (!preferences.getBoolean(KEY_UNSYNCED, false)) {
+            true
+        } else {
+            preferences.edit().remove(KEY_UNSYNCED).commit()
+        }
+    }.getOrDefault(false)
 
     fun begin(preferences: SharedPreferences): Boolean =
         preferences.edit().putBoolean(KEY_PENDING, true).commit()

@@ -152,6 +152,53 @@ class SettingsRecoveryTest {
     }
 
     @Test
+    fun `an unsynced notice clears only after the snapshot reaches the remote store`() {
+        var unsynced = true
+        var remote: Map<String, Boolean>? = null
+        fun sync(commit: Boolean): Boolean = ModuleRemotePreferences.syncSnapshotCoordinated(
+            readLocal = { mapOf("switch" to true) },
+            confirmLocal = { true },
+            writeRemote = { snapshot ->
+                if (commit) {
+                    remote = snapshot
+                    true
+                } else {
+                    false
+                }
+            },
+            isPending = { false },
+            finishRecovery = { error("not recovering") },
+            clearUnsynced = { unsynced = false },
+        )
+
+        assertFalse(sync(commit = false))
+        assertTrue(unsynced)
+        assertTrue(sync(commit = true))
+        assertFalse(unsynced)
+        assertEquals(mapOf("switch" to true), remote)
+    }
+
+    @Test
+    fun `ordinary sync notice yields to import recovery and precedes review`() {
+        assertEquals(
+            SettingsRecoveryNotice.PENDING,
+            recoveryNotice(pending = true, unsynced = true, review = true),
+        )
+        assertEquals(
+            SettingsRecoveryNotice.UNSYNCED,
+            recoveryNotice(pending = false, unsynced = true, review = true),
+        )
+        assertEquals(
+            SettingsRecoveryNotice.REVIEW,
+            recoveryNotice(pending = false, unsynced = false, review = true),
+        )
+        assertEquals(
+            SettingsRecoveryNotice.NONE,
+            recoveryNotice(pending = false, unsynced = false, review = false),
+        )
+    }
+
+    @Test
     fun `a thrown remote error and an unconfirmed journal update retain pending recovery`() {
         var pending = true
         var recoveryCalls = 0
@@ -200,7 +247,7 @@ class SettingsRecoveryTest {
             normalStarted.countDown()
             ModuleRemotePreferences.writeCoordinated(
                 writeLocal = { disk.local["switch"] = true },
-                writeRemote = { disk.remote["switch"] = true },
+                writeRemote = { disk.remote["switch"] = true; true },
             )
         }
 

@@ -100,6 +100,7 @@
     <string name="settings_recovery_pending">上次导入可能未完成，配置同步尚未确认。请检查框架连接并核对本机设置；如需恢复备份，请重新导入。</string>
     <string name="settings_recovery_review">之前导入的同步已按本机保存的配置重试。请核对设置并重启哔哩哔哩；如需恢复备份，请重新导入。</string>
     <string name="settings_recovery_acknowledge">已核对</string>
+    <string name="settings_sync_unsynced">设置已保存在本机，但尚未同步到哔哩哔哩。请在后台启动管理中放行 mikufans，然后完全退出并重新启动 mikufans（不是重新进入设置页）；同步成功后此提示会自动消失，再重启哔哩哔哩使设置生效。</string>
     <string name="settings_backup_side_effects_failed">桌面图标或内存状态更新未确认，请重新打开设置并检查。</string>
 
     <!-- 分享與複製 -->

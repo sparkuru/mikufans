@@ -279,6 +279,7 @@ class SettingsActivity : Activity() {
         when (notice) {
             SettingsRecoveryNotice.NONE -> Unit
             SettingsRecoveryNotice.PENDING -> recoveryMessage?.setText(R.string.settings_recovery_pending)
+            SettingsRecoveryNotice.UNSYNCED -> recoveryMessage?.setText(R.string.settings_sync_unsynced)
             SettingsRecoveryNotice.REVIEW -> recoveryMessage?.setText(R.string.settings_recovery_review)
         }
     }
