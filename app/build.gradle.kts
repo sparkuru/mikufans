@@ -9,21 +9,23 @@ plugins {
     id("org.lsposed.lsplugin.apktransform") version "1.2" 
 }
 
-fun gitOutput(vararg args: String): String? {
-    return runCatching {
-        providers.exec {
-            commandLine("git", *args)
-        }
-            .standardOutput
-            .asText
-            .get()
-            .trim()
-            .takeIf { it.isNotEmpty() }
-    }.getOrNull()
-}
-
-val releaseCode = gitOutput("rev-list", "--count", "HEAD")?.toIntOrNull() ?: 1
 val releaseName: String by rootProject
+// Four-digit code: MAJOR (1 digit) * 1000 + MINOR (2 digits) * 10 + PATCH (1 digit).
+val releaseParts = releaseName.split('.')
+require(releaseParts.size == 3) { "releaseName must be MAJOR.MINOR.PATCH: $releaseName" }
+val releaseNumbers = releaseParts.map { part ->
+    part.toIntOrNull() ?: error("releaseName segment is not a number: $part")
+}
+val releaseMajor = releaseNumbers[0]
+val releaseMinor = releaseNumbers[1]
+val releasePatch = releaseNumbers[2]
+require(releaseMajor in 0..9) { "releaseName major must be 0..9: $releaseName" }
+require(releaseMinor in 0..99) { "releaseName minor must be 0..99: $releaseName" }
+require(releasePatch in 0..9) { "releaseName patch must be 0..9: $releaseName" }
+val releaseCode = releaseMajor * 1000 + releaseMinor * 10 + releasePatch
+require(releaseCode > 0) { "releaseName produces a non-positive versionCode: $releaseName" }
+val releaseCodeText = releaseCode.toString().padStart(4, '0')
+val releaseVersionName = "mikufans-v$releaseName-$releaseCodeText"
 val signingPropertiesFile = rootProject.file("keystore.properties")
 val signingProperties = Properties().apply {
     if (signingPropertiesFile.isFile) {
@@ -64,7 +66,7 @@ apksign {
 apktransform {
     copy {
         when (it.buildType) {
-            "release" -> file("${it.name}/mikufans_v${releaseName}-${releaseCode}.apk")
+            "release" -> file("${it.name}/$releaseVersionName.apk")
             else -> null
         }
     }
@@ -80,7 +82,7 @@ android {
         minSdk = 27
         targetSdk = 37
         versionCode = releaseCode
-        versionName = "v${releaseName}-${releaseCode}"
+        versionName = releaseVersionName
         buildConfigField("String", "RELEASE_NAME", "\"$releaseName\"")
 
         ndk {

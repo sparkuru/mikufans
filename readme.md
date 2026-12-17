@@ -15,6 +15,11 @@
 - Android 8.1(API 27)+
 - libxposed API 102+, like vector
 
+## releases
+
+- 发行编号与上游 BBZQ 版本无关。`releaseName` 为三段 `MAJOR.MINOR.PATCH`, 四位编号为主 1 位、次 2 位、修订 1 位: `versionCode = MAJOR * 1000 + MINOR * 10 + PATCH`。
+- tag、versionName 与 APK 名统一为 `mikufans-v<releaseName>-<四位编号>`, 例如 `mikufans-v1.0.0-1000`。
+
 ## features
 
 - 用于区分官方 bbzq, 应用包名由 `io.github.bbzq` 更改为 `im.majo.mikufans`
