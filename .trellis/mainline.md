@@ -3,7 +3,7 @@
 ## Initiative
 
 - Title: Maintain the Mikufans Android module for Bilibili International 3.20.4.
-- Parent task: none.
+- Parent task: [README backlog](tasks/archive/2026-12/12-16-readme-backlog/prd.md).
 - Objective: Continue maintaining the fork's support for the `com.bilibili.app.in` 3.20.4 host and adapt features as needed. The repository's `readme.md` describes this existing direction; the user requested Trellis framework completion on 2026-11-27.
 - Bootstrap task: `.trellis/tasks/archive/2026-11/00-bootstrap-guidelines/` prepared shared development rules without implementing product features. The task was archived in commit `b3931f1f05280d20a3b5ca78ff759b0a46a45aba`, whose staged index and committed snapshot passed independent checks.
 
@@ -17,15 +17,29 @@
 ## Continuation
 
 - mode: guided
-- serial authorization: none
-- current task: none (the video export task was archived in commit `4584c3e`; its unverified cases remain open evidence, not an active task)
+- serial authorization: current session only, Android 15 xagapro first. Ask before sending messages or other sensitive actions.
+- next priority: the two P0 tasks ([统一复制](tasks/archive/2026-12/12-17-unified-copy/prd.md), [设置冷启动](tasks/archive/2026-12/12-17-settings-cold-start/prd.md)) are archived after human-optional final review; the user confirmed the migration plan and authorized archiving. 19 tasks are archived within their original scope, with P2 gaps retained. The batch-repost task is archived; its real message sending remains unverified.
+- last milestone: both P0 tasks (unified body copy, settings cold start) archived, plus [README backlog verification](tasks/archive/2026-12/12-16-readme-backlog/verification.md). Unverified cases and P2 gaps remain open evidence.
 - next pulse: on a project-relevant request
+
+## 2026-12-17 优先级
+
+| 顺序 | 工作与完成条件 |
+| --- | --- |
+| P0 复制故障优先 | [统一正文复制](tasks/archive/2026-12/12-17-unified-copy/prd.md)。已归档：评论、动态、视频简介长按统一弹窗，失败注入回退已验证。 |
+| P0 启动验证 | [设置冷启动](tasks/archive/2026-12/12-17-settings-cold-start/prd.md)。已归档：xagapro 直接启动国际版的配置加载、后台启动对照与未同步提示均已验证；首次 Vector 绑定未测等限制保留，见[设计记录](tasks/archive/2026-12/12-17-settings-cold-start/design.md)。 |
+| P1 稳定性与交付 | 启动结论明确后，按最终改动覆盖设置持久化、播放、收藏、评论、直播、内存及进程回收。核对最终构建和分阶段测试差异，审查变更，分批提交、更新 README 与归档。 |
+| P2 功能补验与优化 | 有现场样例再核对互动卡、投票和购物浮卡。补充 API 示例与错误说明，评估导出恢复和遥测盲区。真实好友发送仅在另行确认后进行，不阻塞启动验证。本轮未补验，P2 缺项保留。 |
+| P3 兼容性 | Android 15 基线稳定后依次验证 Android 16 PLR110、13 kugo、11 开发板，分别记录系统差异。 |
 
 ## Work and evidence
 
 | Work | State | Readiness and evidence |
 | --- | --- | --- |
-| Video direct download and cache export | in progress | The user approved both built-in paths, ordinary multi-part videos, background execution, and manual retry. On Android 11 both paths now run end to end in product code: the injected toolbar action lists cached parts and writes a playable MP4 through SAF plus MediaExtractor/MediaMuxer, and the direct path captures the player reply, follows its DASH representations and falls back to the anonymous public playurl source when the session-bound addresses are rejected (302 then 403). The completion message reports the quality actually downloaded. Still unverified: cancel and lock-screen behaviour, interrupted-state UX after a process kill, rotation, non-UGC and restricted samples, newer Android versions and other hosts; the reply-address path is known to fail against the CDN. |
+| README backlog · 2026-12-16 | verified within documented scope; archived | [17 项进度与证据](tasks/archive/2026-12/12-16-readme-backlog/prd.md)。已归档，未验证消息实际送达。 |
+| Unified body copy · 2026-12-17 | archived | [verification](tasks/archive/2026-12/12-17-unified-copy/verification.md) records one switch for comments, dynamics and video intro, exact full-text and selection checks on three entries, old-value migration and explicit-off behaviour, JVM 324/324, Android 79/79 after temporarily disabling Thanox task cleanup (restored), and Lint 0 errors / 21 warnings. The 14:12 xagapro temporary package `d15a5906c2ad1de5dfe4771fe0cb8fec5a1edac873756ef7a85cc4bd66c327f9` confirmed the switch true and 6 hooks; a `BadTokenException` injected before `dialog.show` made the video intro and dynamics fall back to host direct copy and restored the host menu in comments; the system clipboard preview was visible in all three places (no verbatim comparison this round). Source restored; `git diff app` is empty. Remaining body entries, other pages and versions, and release signing are unverified. |
+| Settings cold start · 2026-12-17 | archived | [verification](tasks/archive/2026-12/12-17-settings-cold-start/verification.md) records the Thanox background-start comparison, the unsynced-settings banner and recovery steps, an already-synced first launch, JVM 324/324, Lint 0 errors / 21 warnings (two new commit warnings from the sync-status change), and a successful assembleDebug after the recovery text change. Final review is human-optional; the user confirmed the migration plan and authorized archiving. The recorded phone reboot predates the prompt change; a fresh first-sync sample, first Vector binding, a post-change reboot and other devices remain unverified. |
+| Video direct download and cache export | Android 11 baseline, [Android 15 follow-up](tasks/archive/2026-12/12-16-video-export-api/verification.md) | The user approved both built-in paths, ordinary multi-part videos, background execution, and manual retry. On Android 11 both paths now run end to end in product code: the injected toolbar action lists cached parts and writes a playable MP4 through SAF plus MediaExtractor/MediaMuxer, and the direct path captures the player reply, follows its DASH representations and falls back to the anonymous public playurl source when the session-bound addresses are rejected (302 then 403). The completion message reports the quality actually downloaded. Still unverified: cancel and lock-screen behaviour, interrupted-state UX after a process kill, rotation, non-UGC and restricted samples, other untested Android versions and hosts; the reply-address path is known to fail against the CDN. |
 | Configuration import and export | complete | `.trellis/tasks/archive/2026-12/12-09-import-export-settings/verification.md` records implementation commit `8c68e7b`, 96 JVM tests, 65 Android regression cases, Lint, Android 11 host on/off and interrupted-restore checks, and the user's acceptance of the documented recovery limits. |
 | Bootstrap shared development policy | complete | The task record and evidence are in `.trellis/tasks/archive/2026-11/00-bootstrap-guidelines/`; archive commit `b3931f1f05280d20a3b5ca78ff759b0a46a45aba` contains exactly one Codex trailer. |
 | Original five BBZQ feature items | complete | `.trellis/tasks/archive/2026-12/11-27-impl-bbzq-new-features/verification.md` records integration review commit `d2dff32`, 54 JVM tests, 29 Android regression cases, Lint, debug builds, and Android 11 combination checks. The user accepted the documented limits, including no current-run exact comparison of the dynamic goods URL and reliance on the child records for update and telemetry hook hits. |
