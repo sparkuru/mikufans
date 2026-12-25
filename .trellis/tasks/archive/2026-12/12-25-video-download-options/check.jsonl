@@ -1,0 +1,9 @@
+{"file": ".trellis/spec/trellis-plus/index.md", "reason": "下载路线调研适用的项目规范 index"}
+{"file": ".trellis/spec/trellis-plus/development-principles.md", "reason": "下载路线调研适用的项目规范 development-principles"}
+{"file": ".trellis/spec/trellis-plus/android-conventions.md", "reason": "下载路线调研适用的项目规范 android-conventions"}
+{"file": ".trellis/spec/trellis-plus/development.md", "reason": "下载路线调研适用的项目规范 development"}
+{"file": ".trellis/spec/trellis-plus/review-and-archive.md", "reason": "下载路线调研适用的项目规范 review-and-archive"}
+{"file": ".trellis/tasks/archive/2026-12/12-25-video-download-options/research/prototype.md", "reason": "同 CID 实测、WebView 异步陷阱、选轨与解码验收限制"}
+{"file": ".trellis/spec/trellis-plus/ui-validation.md", "reason": "保留原生交互并回归导出入口和进度"}
+{"file": ".trellis/tasks/archive/2026-12/12-25-video-download-options/design.md", "reason": "播放器内入口位置、显隐与无障碍要求"}
+{"file": ".trellis/tasks/archive/2026-12/12-25-video-download-options/research/player-controls.md", "reason": "R6 Android 15 实机播放器控件与上方操作栏层级"}
