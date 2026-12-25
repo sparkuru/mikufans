@@ -4,11 +4,15 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.os.Handler
 import android.widget.Toast
+import im.majo.mikufans.ModuleSettings
 import im.majo.mikufans.feats.RoamingEnv
 import im.majo.mikufans.feats.export.AndroidCacheEntrySource
+import im.majo.mikufans.feats.export.AndroidHostSessionTransport
 import im.majo.mikufans.feats.export.CachedPart
 import im.majo.mikufans.feats.export.DirectMediaResolver
+import im.majo.mikufans.feats.export.DirectMediaSource
 import im.majo.mikufans.feats.export.ExportEngine
+import im.majo.mikufans.feats.export.HostSessionPlayurlSource
 import im.majo.mikufans.feats.export.ExportErrorCode
 import im.majo.mikufans.feats.export.ExportInterruptResult
 import im.majo.mikufans.feats.export.ExportSource
@@ -30,11 +34,25 @@ internal class ExportFlow(
     private val mainHandler: Handler,
 ) {
     private val saf = ExportSaf(env, mainHandler) { message, error -> env.log(message, error) }
+    // Evaluated only when a direct job builds its resolver after the save is confirmed,
+    // so turning the switch off after hook install never creates a session request and
+    // a cache export never assembles an authorized source. The WebView itself is created
+    // per task when the source obtains media, never during pre-flight.
+    private val sessionSource: () -> DirectMediaSource? = {
+        if (ModuleSettings.isVideoExportEnabled(env.prefs)) {
+            HostSessionPlayurlSource {
+                AndroidHostSessionTransport(env.hostContext, mainHandler)
+            }
+        } else {
+            null
+        }
+    }
     private val runner = ExportJobRunner(
         env.hostContext,
         mainHandler,
         { message, error -> env.log(message, error) },
         moduleResources(env),
+        sessionSource,
     )
     private val listingRequested = AtomicBoolean(false)
 
@@ -71,19 +89,36 @@ internal class ExportFlow(
             toast(ExportMessages.BUSY)
             return null
         }
-        val options = arrayOf(ExportMessages.OPTION_DOWNLOAD_PART, ExportMessages.OPTION_EXPORT_CACHE)
         return runCatching {
-            hostDialog(activity)
-                .setTitle(ExportMessages.DIALOG_TITLE)
-                .setItems(options) { dialog, which ->
-                    dialog.dismiss()
-                    when (which) {
-                        0 -> beginDirectDownload(activity, identity)
-                        1 -> beginCacheExport(activity, identity)
-                    }
+            val consumed = AtomicBoolean(false)
+            var dialog: AlertDialog? = null
+            val select: (() -> Unit) -> Unit = { action ->
+                if (consumed.compareAndSet(false, true)) {
+                    dialog?.dismiss()
+                    action()
                 }
-                .setNegativeButton(ExportMessages.CANCEL, null)
-                .show().also { activeDialog = WeakReference(it) }
+            }
+            val resources = moduleResources(env)
+            val palette = ExportMenuPalette.resolve(activity)
+            val menuView = buildExportMenuView(
+                activity = activity,
+                resources = resources,
+                palette = palette,
+                onDownload = { select { beginDirectDownload(activity, identity) } },
+                onExport = { select { beginCacheExport(activity, identity) } },
+                onCancel = { select {} },
+            )
+            hostDialog(activity)
+                .setTitle(null as CharSequence?)
+                .setView(menuView)
+                .setCancelable(true)
+                .create()
+                .also { created ->
+                    dialog = created
+                    created.window?.setBackgroundDrawable(exportMenuBackground(activity, palette))
+                    created.show()
+                    activeDialog = WeakReference(created)
+                }
         }.onFailure { error ->
             env.log("video export menu failed: ${error.javaClass.simpleName}", null)
         }.getOrNull()

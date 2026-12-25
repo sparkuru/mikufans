@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewParent
 import android.view.ViewTreeObserver
 import android.widget.Toast
 import im.majo.mikufans.ModuleSettings
@@ -49,12 +50,16 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         Collections.synchronizedMap(WeakHashMap<Activity, WeakReference<Any>>())
 
     /**
-     * Per-page comment-area watchers. The listener holds only weak references, and the
+     * Per-page native-control watchers. The listener holds only weak references, and the
      * entry is removed when its page is destroyed, so a rebuilt page cannot leak the
      * previous decor.
      */
-    private val commentWatchers: MutableMap<Activity, CommentWatcher> =
-        Collections.synchronizedMap(WeakHashMap<Activity, CommentWatcher>())
+    private val controlWatchers: MutableMap<Activity, ControlBinding> =
+        Collections.synchronizedMap(WeakHashMap<Activity, ControlBinding>())
+    private val pendingChecks: MutableMap<Activity, Runnable> =
+        Collections.synchronizedMap(WeakHashMap<Activity, Runnable>())
+    private val lastBindMs: MutableMap<Activity, Long> =
+        Collections.synchronizedMap(WeakHashMap<Activity, Long>())
 
     @Volatile
     private var identityReader: ArchiveIdentity? = null
@@ -145,21 +150,26 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
                     .onFailure { error ->
                         log("VideoExport progress rebind failed: ${error.javaClass.simpleName}", null)
                     }
+                startPendingCheck(activity)
             }
 
             override fun onActivityPaused(activity: Activity) {
                 resumed.remove(activity)
+                stopPendingCheck(activity)
             }
 
             override fun onActivityStopped(activity: Activity) {
                 if (activity.javaClass.name != DETAILS_ACTIVITY) return
+                stopPendingCheck(activity)
                 runCatching { flow?.detachProgress(activity) }
             }
 
             override fun onActivityDestroyed(activity: Activity) {
                 if (activity.javaClass.name != DETAILS_ACTIVITY) return
+                stopPendingCheck(activity)
+                lastBindMs.remove(activity)
                 runCatching { flow?.detachProgress(activity) }
-                removeCommentWatcher(activity)
+                removeControlWatcher(activity)
             }
         }
         runCatching { application.registerActivityLifecycleCallbacks(callbacks) }
@@ -265,100 +275,282 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         }, if (attempt == 0) 0L else INSTALL_RETRY_MS)
     }
 
+    /**
+     * Resolves the two independent native control bars once per binding:
+     * the `nav_top_bar` right action group (listen/cast/overflow) and the
+     * expanded `video_area`/`control_container` player widget. Missing anchors
+     * return null, leaving the host untouched.
+     */
+    private fun resolveControlViews(activity: Activity, root: View): ControlViews? {
+        val res = root.resources
+        val pkg = activity.packageName
+        fun id(name: String): Int = res.getIdentifier(name, "id", pkg)
+        val overflowId = id(OVERFLOW_ID_NAME)
+        val videoAreaId = id(VIDEO_AREA_ID_NAME)
+        val controlId = id(CONTROL_CONTAINER_ID_NAME)
+        val playWidgetId = id(PLAYER_PLAY_WIDGET_ID_NAME)
+        val seekWidgetId = id(PLAYER_SEEK_WIDGET_ID_NAME)
+        if (overflowId == 0 || videoAreaId == 0 || controlId == 0 || playWidgetId == 0) return null
+        val overflow = root.findViewById<View>(overflowId) ?: return null
+        val videoArea = root.findViewById<View>(videoAreaId) ?: return null
+        val control = videoArea.findViewById<View>(controlId) ?: return null
+        val playerWidget = control.findViewById<View>(playWidgetId)
+            ?: control.findViewById<View>(seekWidgetId)
+            ?: return null
+        return ControlViews(overflow, playerWidget)
+    }
+
     private fun addEntryView(activity: Activity): Boolean {
         val root = activity.window?.decorView ?: return false
-        if (root.findViewWithTag<View>(EXPORT_ENTRY_TAG) != null) return true
-        val overflowId = root.resources.getIdentifier(OVERFLOW_ID_NAME, "id", activity.packageName)
-        if (overflowId == 0) return false
-        val overflow = root.findViewById<View>(overflowId)
-        overflow ?: return false
-        val parent = overflow.parent as? ViewGroup ?: return false
-        if (parent.findViewWithTag<View>(EXPORT_ENTRY_TAG) != null) return true
-
-        val view = buildExportEntryView(activity, env, overflow) { openExportMenu(activity) }
-        view ?: return false
-        // The host keeps its overflow action rightmost; the module entry goes before it.
-        val overflowIndex = parent.indexOfChild(overflow)
-        val index = if (overflowIndex >= 0) overflowIndex else parent.childCount
-        parent.addView(view, index)
-        registerCommentWatcher(activity, root, view)
+        val views = resolveControlViews(activity, root) ?: return false
+        val parent = views.overflow.parent as? ViewGroup ?: return false
+        // Only inspect the anchor's own action group (a few children), never the whole tree.
+        var existing: View? = null
+        for (index in 0 until parent.childCount) {
+            val child = parent.getChildAt(index)
+            if (child.getTag() == EXPORT_ENTRY_TAG) {
+                existing = child
+                break
+            }
+        }
+        val entry = existing ?: buildExportEntryView(activity, env, views.overflow) { openExportMenu(activity) }
+            ?: return false
+        if (existing == null) {
+            // Start hidden so the action never flashes before native state is confirmed.
+            entry.visibility = View.GONE
+            parent.addView(entry, parent.indexOfChild(views.overflow).coerceAtLeast(0))
+        }
+        registerControlWatcher(activity, root, views, entry)
+        syncBinding(activity, controlWatchers[activity])
         return true
     }
 
     /**
-     * Watches the details page for the host comment area.
+     * Synchronises on each pre-draw frame with cached weak references only.
      *
-     * The host shows its comments in `comment_container` (observed) or a bottom sheet
-     * (defensive); while either is on screen the export entry is hidden, and showing
-     * the intro or video content restores it. Both layout and scroll changes are
-     * observed: switching back to a cached pager page only scrolls the ViewPager and
-     * does not run a fresh layout. Only the entry's visibility changes: a running task
-     * and its dialog are untouched. The listeners are removed with the page in
-     * [removeCommentWatcher].
+     * `OnPreDrawListener` catches INVISIBLE→VISIBLE and alpha animations that do
+     * not always invalidate global layout or scroll listeners. It never requests
+     * layout and always returns true. Visibility is decided from two independent
+     * host states: the `nav_top_bar` right action group (where the button sits
+     * between cast and more) and the expanded `control_container` player widget
+     * actually on screen below that toolbar in the same window. No comment tab,
+     * playback state, collapsed title, hardcoded coordinates or colour sampling
+     * is used. The listener is removed with the page in [removeControlWatcher].
      */
-    private fun registerCommentWatcher(activity: Activity, root: View, entry: View) {
-        // A rebuilt toolbar produces a new entry for the same page; replace the old
-        // watcher so visibility updates reach the view that is actually attached.
-        removeCommentWatcher(activity)
+    private fun registerControlWatcher(
+        activity: Activity,
+        root: View,
+        views: ControlViews,
+        entry: View,
+    ) {
+        removeControlWatcher(activity)
         val observer = root.viewTreeObserver
         if (!observer.isAlive) return
         val activityRef = WeakReference(activity)
-        val rootRef = WeakReference(root)
-        val entryRef = WeakReference(entry)
-        val update = {
-            val currentActivity = activityRef.get()
-            val currentRoot = rootRef.get()
-            val currentEntry = entryRef.get()
-            if (currentActivity != null && currentRoot != null && currentEntry != null) {
-                updateEntryVisibility(currentActivity, currentRoot, currentEntry)
+        val binding = ControlBinding(
+            root = WeakReference(root),
+            overflow = WeakReference(views.overflow),
+            entry = WeakReference(entry),
+            playerWidget = WeakReference(views.playerWidget),
+        )
+        val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+            syncBinding(activityRef.get(), binding)
+            true
+        }
+        observer.addOnPreDrawListener(preDrawListener)
+        binding.preDrawListener = preDrawListener
+        controlWatchers[activity] = binding
+        syncBinding(activity, binding)
+    }
+
+    /** Single-pass sync from cached weak refs; reusable rects, no tree traversal. */
+    private fun syncBinding(activity: Activity?, binding: ControlBinding?) {
+        if (activity == null || !isActivityAlive(activity) || binding == null) return
+        val root = binding.root.get() ?: return
+        val overflow = binding.overflow.get()
+        val entry = binding.entry.get()
+        val playerWidget = binding.playerWidget.get()
+        // A cached weak ref can stay alive after the host detaches its old view.
+        if (overflow == null || entry == null || playerWidget == null ||
+            !isAttachedToDecor(overflow, root) ||
+            !isAttachedToDecor(entry, root) ||
+            !isAttachedToDecor(playerWidget, root)
+        ) {
+            entry?.visibility = View.GONE
+            requestRebind(activity)
+            return
+        }
+        val parent = overflow.parent as? ViewGroup ?: run {
+            entry.visibility = View.GONE
+            return
+        }
+        removeLocalDuplicate(parent, entry)
+        val overflowChildIndex = parent.indexOfChild(overflow)
+        val entryChildIndex = parent.indexOfChild(entry)
+        val entryAttached = entry.parent === parent
+        val hostOverflowIndex = overflowChildIndex - if (entryChildIndex in 0 until overflowChildIndex) 1 else 0
+        val target = ExportEntryControl.targetIndex(
+            hostOverflowIndex,
+            parent.childCount - if (entryAttached) 1 else 0,
+        )
+        if (ExportEntryControl.needsPlacement(target, entryAttached, entryChildIndex)) {
+            (entry.parent as? ViewGroup)?.removeView(entry)
+            parent.addView(entry, target!!)
+        }
+        val toolbarAnchorVisible = isChainVisible(overflow, root)
+        val toolbarAnchorOnScreen = isOnScreen(overflow, binding.toolbarRect)
+        val toolbarAlpha = effectiveAlpha(overflow, root)
+        val playerWidgetVisible = isChainVisible(playerWidget, root)
+        val playerWidgetOnScreen = isOnScreen(playerWidget, binding.playerRect)
+        val playerAlpha = effectiveAlpha(playerWidget, root)
+        val belowToolbar = playerWidgetOnScreen &&
+            toolbarAnchorOnScreen &&
+            binding.playerRect.top >= binding.toolbarRect.bottom
+        val toolbar = ExportEntryControl.toolbarReady(toolbarAnchorVisible, toolbarAnchorOnScreen, toolbarAlpha)
+        val player = ExportEntryControl.playerReady(
+            playerWidgetVisible,
+            playerWidgetOnScreen,
+            playerAlpha,
+            belowToolbar,
+        )
+        val shown = toolbar && player
+        if (entry.visibility != (if (shown) View.VISIBLE else View.GONE)) {
+            entry.visibility = if (shown) View.VISIBLE else View.GONE
+        }
+        logStateIfChanged(binding, toolbar, player, shown)
+    }
+
+    /** Sparse boolean-only diagnostics on state transitions, never identity or text. */
+    private fun logStateIfChanged(binding: ControlBinding, toolbar: Boolean, player: Boolean, shown: Boolean) {
+        if (binding.lastToolbar == toolbar && binding.lastPlayer == player && binding.lastShown == shown) return
+        binding.lastToolbar = toolbar
+        binding.lastPlayer = player
+        binding.lastShown = shown
+        log("VideoExport entry state: toolbar=$toolbar player=$player shown=$shown")
+    }
+
+    private fun removeLocalDuplicate(parent: ViewGroup, keep: View) {
+        for (index in parent.childCount - 1 downTo 0) {
+            val child = parent.getChildAt(index)
+            if (child !== keep && child.getTag() == EXPORT_ENTRY_TAG) parent.removeViewAt(index)
+        }
+    }
+
+    /** Throttled async rebind for late-created or rebuilt host views; never re-enters pre-draw. */
+    private fun requestRebind(activity: Activity) {
+        val now = System.currentTimeMillis()
+        val last = lastBindMs[activity] ?: 0L
+        if (now - last < REBIND_INTERVAL_MS || !installing.add(activity)) return
+        lastBindMs[activity] = now
+        mainHandler.post {
+            try {
+                if (isActivityAlive(activity)) addEntryView(activity)
+            } finally {
+                installing.remove(activity)
             }
         }
-        val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { update() }
-        val scrollListener = ViewTreeObserver.OnScrollChangedListener { update() }
-        observer.addOnGlobalLayoutListener(layoutListener)
-        observer.addOnScrollChangedListener(scrollListener)
-        commentWatchers[activity] = CommentWatcher(rootRef, layoutListener, scrollListener)
-        update()
     }
 
-    private fun updateEntryVisibility(activity: Activity, root: View, entry: View) {
-        val commentShown = COMMENT_CONTAINER_IDS.any { name ->
-            val id = root.resources.getIdentifier(name, "id", activity.packageName)
-            id != 0 && isOnScreen(root.findViewById(id))
+    /** Keeps trying to bind while the page is on screen; host player widgets can appear late. */
+    private fun startPendingCheck(activity: Activity) {
+        if (pendingChecks.containsKey(activity)) return
+        val check = object : Runnable {
+            override fun run() {
+                if (!isActivityAlive(activity) || !resumed.contains(activity)) {
+                    stopPendingCheck(activity)
+                    return
+                }
+                if (!hasLiveBinding(activity)) {
+                    runCatching { addEntryView(activity) }
+                }
+                mainHandler.postDelayed(this, PENDING_CHECK_INTERVAL_MS)
+            }
         }
-        entry.visibility = if (commentShown) View.GONE else View.VISIBLE
+        pendingChecks[activity] = check
+        mainHandler.postDelayed(check, PENDING_CHECK_INTERVAL_MS)
     }
 
-    /**
-     * Whether [view] is actually on screen.
-     *
-     * `isShown` alone is not enough: the comment page stays attached and visible
-     * inside the host ViewPager while the intro tab is selected, so it would hide the
-     * entry permanently. The global visible rect is empty for an off-screen pager page
-     * or a collapsed bottom sheet.
-     */
-    private fun isOnScreen(view: View?): Boolean {
+    private fun stopPendingCheck(activity: Activity) {
+        val check = pendingChecks.remove(activity) ?: return
+        mainHandler.removeCallbacks(check)
+    }
+
+    private fun hasLiveBinding(activity: Activity): Boolean {
+        val binding = controlWatchers[activity] ?: return false
+        val root = binding.root.get() ?: return false
+        val overflow = binding.overflow.get() ?: return false
+        val entry = binding.entry.get() ?: return false
+        val player = binding.playerWidget.get() ?: return false
+        return isAttachedToDecor(overflow, root) &&
+            isAttachedToDecor(entry, root) &&
+            isAttachedToDecor(player, root)
+    }
+
+    private fun isAttachedToDecor(view: View, root: View): Boolean {
+        var current: ViewParent? = view.parent
+        while (current != null) {
+            if (current === root) return true
+            current = current.parent
+        }
+        return false
+    }
+
+    private fun isChainVisible(view: View, root: View): Boolean {
+        var current: View? = view
+        while (current != null) {
+            if (current.visibility != View.VISIBLE) return false
+            if (current === root) return true
+            current = current.parent as? View
+        }
+        return false
+    }
+
+    private fun effectiveAlpha(view: View, root: View): Float {
+        var alpha = 1f
+        var current: View? = view
+        while (current != null) {
+            alpha *= current.alpha
+            if (current === root) break
+            current = current.parent as? View
+        }
+        return alpha
+    }
+
+    /** Fills [rect] with the on-screen bounds; avoids per-frame allocations. */
+    private fun isOnScreen(view: View?, rect: Rect): Boolean {
         if (view == null || !view.isShown) return false
-        val rect = Rect()
         return view.getGlobalVisibleRect(rect) && !rect.isEmpty
     }
 
-    private fun removeCommentWatcher(activity: Activity) {
-        val watcher = commentWatchers.remove(activity) ?: return
-        val root = watcher.root.get() ?: return
+    private fun removeControlWatcher(activity: Activity) {
+        val binding = controlWatchers.remove(activity) ?: return
+        val root = binding.root.get() ?: return
+        val listener = binding.preDrawListener ?: return
         runCatching {
             val observer = root.viewTreeObserver
             if (!observer.isAlive) return@runCatching
-            observer.removeOnGlobalLayoutListener(watcher.layoutListener)
-            observer.removeOnScrollChangedListener(watcher.scrollListener)
+            observer.removeOnPreDrawListener(listener)
         }
     }
 
-    private class CommentWatcher(
-        val root: WeakReference<View>,
-        val layoutListener: ViewTreeObserver.OnGlobalLayoutListener,
-        val scrollListener: ViewTreeObserver.OnScrollChangedListener,
+    private class ControlViews(
+        val overflow: View,
+        val playerWidget: View,
     )
+
+    private class ControlBinding(
+        val root: WeakReference<View>,
+        val overflow: WeakReference<View>,
+        val entry: WeakReference<View>,
+        val playerWidget: WeakReference<View>,
+    ) {
+        val toolbarRect = Rect()
+        val playerRect = Rect()
+        var preDrawListener: ViewTreeObserver.OnPreDrawListener? = null
+        var lastToolbar: Boolean? = null
+        var lastPlayer: Boolean? = null
+        var lastShown: Boolean? = null
+    }
 
     private fun openExportMenu(activity: Activity) {
         if (!isActivityAlive(activity)) return
@@ -489,8 +681,13 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         private const val ACTIVITY_FIELD = "b"
         private const val REPOSITORY_FIELD = "d"
         private const val OVERFLOW_ID_NAME = "toolbar_action_overflow"
+        private const val VIDEO_AREA_ID_NAME = "video_area"
+        private const val CONTROL_CONTAINER_ID_NAME = "control_container"
+        private const val PLAYER_PLAY_WIDGET_ID_NAME = "gemini_halfscreen_play"
+        private const val PLAYER_SEEK_WIDGET_ID_NAME = "gemini_halfscreen_seekbar"
         private const val PLAYER_SEEK_WIDGET = "com.bilibili.playerbizcommonv2.widget.seek.v3.PlayerSeekWidget3"
-        private val COMMENT_CONTAINER_IDS = listOf("comment_container", "comment_bottom_sheet")
+        private const val REBIND_INTERVAL_MS = 400L
+        private const val PENDING_CHECK_INTERVAL_MS = 500L
         private const val MAX_INSTALL_ATTEMPTS = 40
         private const val INSTALL_RETRY_MS = 150L
     }

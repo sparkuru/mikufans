@@ -13,10 +13,13 @@ import okio.BufferedSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 /**
  * Exercises the download boundary that the resolver relies on: address policy on every
@@ -128,6 +131,68 @@ class HttpMediaDownloaderTest {
         assertTrue("expected a cancel, got $thrown", thrown is MediaCancelledException)
     }
 
+    @Test
+    fun `a local write failure aborts the address list instead of trying a backup`() {
+        val backup = "https://b.bilivideo.com/v-backup.m4s"
+        val server = FakeServer { url -> ok(url, ByteArray(600) { 1 }) }
+        val downloader = downloader(
+            server,
+            openOutput = { file ->
+                object : FileOutputStream(file) {
+                    override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                        throw IOException("disk full")
+                    }
+                }
+            },
+        )
+
+        try {
+            downloader.fetch(candidate(VIDEO, backup), target())
+            fail("expected a local write failure")
+        } catch (expected: LocalMediaWriteException) {
+            assertEquals(listOf(VIDEO), server.requested)
+        }
+    }
+
+    @Test
+    fun `a local file open failure aborts the address list`() {
+        val backup = "https://b.bilivideo.com/v-backup.m4s"
+        val server = FakeServer { url -> ok(url) }
+        val downloader = downloader(server, openOutput = { throw IOException("unwritable") })
+
+        try {
+            downloader.fetch(candidate(VIDEO, backup), target())
+            fail("expected a local write failure")
+        } catch (expected: LocalMediaWriteException) {
+            assertEquals(listOf(VIDEO), server.requested)
+        }
+    }
+
+    @Test
+    fun `cancellation wins over a local close failure`() {
+        val server = FakeServer { url -> ok(url, fakeBody(declared = -1L, data = ByteArray(400_000) { 9 })) }
+        val downloader = downloader(
+            server,
+            openOutput = { file ->
+                object : FileOutputStream(file) {
+                    override fun close() {
+                        throw IOException("close failed")
+                    }
+                }
+            },
+        )
+        var cancel = false
+
+        try {
+            downloader.fetch(candidate(VIDEO), target(), { cancel }) { written, _ ->
+                if (written > 0L) cancel = true
+            }
+            fail("expected cancellation")
+        } catch (expected: MediaCancelledException) {
+            assertTrue(cancel)
+        }
+    }
+
     private fun HttpMediaDownloader.fetch(
         candidate: MediaCandidate,
         target: File,
@@ -135,9 +200,18 @@ class HttpMediaDownloaderTest {
         onBytes: (Long, Long) -> Unit = { _, _ -> },
     ): DownloadOutcome = download(candidate, target, checkCancelled, onBytes)
 
-    private fun downloader(server: Interceptor, maxBytes: Long = 1L shl 20): HttpMediaDownloader {
+    private fun downloader(
+        server: Interceptor,
+        maxBytes: Long = 1L shl 20,
+        openOutput: (File) -> FileOutputStream = ::FileOutputStream,
+    ): HttpMediaDownloader {
         val client = OkHttpClient.Builder().addInterceptor(server).build()
-        return HttpMediaDownloader(client, availableBytes = { Long.MAX_VALUE }, maxBytes = maxBytes)
+        return HttpMediaDownloader(
+            client,
+            availableBytes = { Long.MAX_VALUE },
+            maxBytes = maxBytes,
+            openOutput = openOutput,
+        )
     }
 
     private fun candidate(vararg addresses: String) = MediaCandidate(

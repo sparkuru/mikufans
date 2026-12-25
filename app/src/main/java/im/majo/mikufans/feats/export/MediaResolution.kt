@@ -4,6 +4,9 @@ import java.io.File
 
 /** Where the exported track bytes actually came from. */
 internal enum class MediaOrigin {
+    /** The host's first-party WebView session for this part. */
+    SESSION,
+
     /** The host player reply for this part. */
     HOST,
 

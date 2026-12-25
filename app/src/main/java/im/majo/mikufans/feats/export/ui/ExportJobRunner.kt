@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import im.majo.mikufans.feats.export.DirectMediaSource
 import im.majo.mikufans.feats.export.ExportEngine
 import im.majo.mikufans.feats.export.ExportErrorCode
 import im.majo.mikufans.feats.export.ExportResult
@@ -46,6 +47,8 @@ internal class ExportJobRunner(
     private val mainHandler: Handler,
     private val logger: (String, Throwable?) -> Unit,
     moduleResources: Resources?,
+    /** Checked at job start so a disabled switch never creates a host-session source. */
+    private val sessionSource: (() -> DirectMediaSource?)? = null,
 ) {
     private val cancelRequested = AtomicBoolean(false)
     private val monitor = ExportJobMonitor()
@@ -83,7 +86,7 @@ internal class ExportJobRunner(
         currentBvid = task.bvid
         notification.cancelProgress()
         return try {
-            val runningSession = ExportEngine.createSession(context, logger)
+            val runningSession = ExportEngine.createSession(context, logger, sessionSource)
             session = runningSession
             val job = monitor.begin(ExportProgressSnapshot(ExportStage.PREPARING, null, cancellable = true))
             currentJob = job

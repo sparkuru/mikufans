@@ -169,6 +169,32 @@ class ExportMessagesTest {
     }
 
     @Test
+    fun `an authorized host session is labelled distinctly from a public fallback`() {
+        assertEquals(
+            "导出完成：1080P（H.264，宿主会话）。",
+            ExportMessages.resultMessage(
+                ExportResult.Success(
+                    ExportStateWrite.PERSISTED,
+                    qualityId = 80,
+                    codecId = 7,
+                    origin = MediaOrigin.SESSION,
+                ),
+            ),
+        )
+        assertEquals(
+            "导出完成：480P（H.264，公开来源）。",
+            ExportMessages.resultMessage(
+                ExportResult.Success(
+                    ExportStateWrite.PERSISTED,
+                    qualityId = 32,
+                    codecId = 7,
+                    origin = MediaOrigin.PUBLIC,
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `the exhausted-sources message asks the user to cache the part first`() {
         val message = ExportMessages.errorMessage(ExportErrorCode.ALL_SOURCES_UNAVAILABLE)
 

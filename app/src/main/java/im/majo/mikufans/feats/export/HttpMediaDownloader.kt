@@ -14,10 +14,17 @@ internal sealed class DownloadOutcome {
 }
 
 /**
+ * Signals a local file open/write/close failure so neither backup addresses nor later
+ * media sources are tried: retrying another address cannot fix a broken destination.
+ */
+internal class LocalMediaWriteException : IOException("local media write failed")
+
+/**
  * Fetches one media representation into a private file.
  *
  * Implementations must throw [MediaCancelledException] when [checkCancelled] turns true,
- * write only to the given [File], and never log or persist an address.
+ * write only to the given [File], and never log or persist an address. A local write
+ * failure throws [LocalMediaWriteException] instead of a retryable [DownloadOutcome].
  */
 internal interface MediaDownloader {
     fun download(
@@ -34,7 +41,7 @@ internal interface MediaDownloader {
  * Addresses were already normalised by [MediaAddressPolicy]. Redirects are not followed
  * by the client: each hop is validated again, so a CDN redirect cannot move the request
  * to an unrelated host or back to plaintext. Backup addresses are tried in order and each
- * attempt starts from an empty file.
+ * attempt starts from an empty file; a local file failure aborts that loop immediately.
  *
  * The per-file cap equals the muxer's total cap; exceeding it is reported as
  * [ExportErrorCode.DOWNLOAD_TOO_LARGE] instead of downloading unbounded data.
@@ -43,6 +50,7 @@ internal class HttpMediaDownloader(
     client: OkHttpClient,
     private val availableBytes: () -> Long,
     private val maxBytes: Long = MAX_MEDIA_BYTES,
+    private val openOutput: (File) -> FileOutputStream = ::FileOutputStream,
 ) : MediaDownloader {
     private val client = client.newBuilder()
         .followRedirects(false)
@@ -92,23 +100,47 @@ internal class HttpMediaDownloader(
             }
 
             var written = 0L
-            FileOutputStream(target).use { output ->
+            val output = try {
+                openOutput(target)
+            } catch (ignored: IOException) {
+                throw LocalMediaWriteException()
+            }
+            try {
                 body.byteStream().use { input ->
                     val buffer = ByteArray(BUFFER_BYTES)
                     while (true) {
                         if (checkCancelled()) throw MediaCancelledException()
-                        val read = input.read(buffer)
+                        val read = try {
+                            input.read(buffer)
+                        } catch (ignored: IOException) {
+                            return DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_FAILED)
+                        }
                         if (read < 0) break
                         if (read == 0) continue
                         written += read
                         if (written > maxBytes) {
                             return DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_TOO_LARGE)
                         }
-                        output.write(buffer, 0, read)
+                        try {
+                            output.write(buffer, 0, read)
+                        } catch (ignored: IOException) {
+                            throw LocalMediaWriteException()
+                        }
                         onBytes(written, if (expected > 0L) expected else 0L)
                     }
                 }
-                output.flush()
+                try {
+                    output.flush()
+                } catch (ignored: IOException) {
+                    throw LocalMediaWriteException()
+                }
+            } finally {
+                try {
+                    output.close()
+                } catch (ignored: IOException) {
+                    // Cancellation takes priority over a close error during teardown.
+                    if (!checkCancelled()) throw LocalMediaWriteException()
+                }
             }
             // A short body (the server closed early) would otherwise be muxed as if the
             // track were complete.
@@ -118,7 +150,9 @@ internal class HttpMediaDownloader(
             return if (written > 0L) DownloadOutcome.Ok else DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_FAILED)
         } catch (cancelled: MediaCancelledException) {
             throw cancelled
-        } catch (io: IOException) {
+        } catch (local: LocalMediaWriteException) {
+            throw local
+        } catch (ignored: IOException) {
             return DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_FAILED)
         } finally {
             runCatching { response.close() }

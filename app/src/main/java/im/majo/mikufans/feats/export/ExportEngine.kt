@@ -23,6 +23,7 @@ internal object ExportEngine {
     fun createSession(
         context: Context,
         logger: (String, Throwable?) -> Unit = { _, _ -> },
+        sessionSourceFactory: (() -> DirectMediaSource?)? = null,
     ): ExportSession {
         val appContext = context.applicationContext ?: context
         val tempRoot = File(appContext.cacheDir, TEMP_DIRECTORY)
@@ -31,7 +32,7 @@ internal object ExportEngine {
             resolverFactory = { task ->
                 when (task.source) {
                     ExportSource.CACHE -> cacheResolver(appContext)
-                    ExportSource.DIRECT -> directResolver(appContext, logger)
+                    ExportSource.DIRECT -> directResolver(appContext, logger, sessionSourceFactory)
                 }
             },
             store = store,
@@ -53,6 +54,7 @@ internal object ExportEngine {
     fun directResolver(
         context: Context,
         logger: (String, Throwable?) -> Unit = { _, _ -> },
+        sessionSourceFactory: (() -> DirectMediaSource?)? = null,
     ): DirectMediaResolver {
         val appContext = context.applicationContext ?: context
         val tempRoot = File(appContext.cacheDir, TEMP_DIRECTORY)
@@ -72,6 +74,9 @@ internal object ExportEngine {
             cacheSource = AndroidCacheEntrySource(appContext),
             cacheResolverFactory = { cacheResolver(appContext) },
             logger = logger,
+            // Assembled only for an enabled direct-download job; the WebView is created
+            // per task when the job resolves media, never during pre-flight or cache export.
+            authorized = sessionSourceFactory?.invoke(),
         )
     }
 

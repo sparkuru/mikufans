@@ -20,7 +20,9 @@ internal object ExportMessages {
 
     const val DIALOG_TITLE = "导出视频"
     const val OPTION_DOWNLOAD_PART = "下载当前分 P"
+    const val OPTION_DOWNLOAD_PART_HINT = "优先下载可用的最高画质"
     const val OPTION_EXPORT_CACHE = "导出已有缓存"
+    const val OPTION_EXPORT_CACHE_HINT = "将已缓存的分 P 保存为 MP4"
     const val CACHE_EMPTY = "没有可导出的缓存"
     const val CACHE_UNREADABLE = "无法读取缓存列表。"
     const val PART_PICKER_TITLE = "选择要导出的分 P"
@@ -74,16 +76,22 @@ internal object ExportMessages {
     /**
      * One success sentence naming the representation that was actually written.
      *
-     * A cache export makes no quality claim; a public fallback is labelled so the user
-     * can tell it apart from the host reply even when the quality label is the same.
+     * A cache export makes no quality claim; a host session or public fallback is
+     * labelled so the user can tell it apart from the host reply even when the quality
+     * label is the same.
      */
     fun successMessage(qualityId: Int?, codecId: Int?, origin: MediaOrigin? = null): String {
         if (origin == MediaOrigin.CACHE) return "$SUCCESS：已从缓存导出。"
         if (qualityId == null) return "$SUCCESS。"
         val quality = DashSelection.qualityLabel(qualityId)
+        val sourceLabel = when (origin) {
+            MediaOrigin.SESSION -> SESSION_SOURCE_LABEL
+            MediaOrigin.PUBLIC -> PUBLIC_SOURCE_LABEL
+            else -> null
+        }
         val details = listOfNotNull(
             codecId?.let(DashSelection::codecLabel),
-            if (origin == MediaOrigin.PUBLIC) PUBLIC_SOURCE_LABEL else null,
+            sourceLabel,
         ).joinToString("，")
         return if (details.isEmpty()) "$SUCCESS：$quality。" else "$SUCCESS：$quality（$details）。"
     }
@@ -187,6 +195,7 @@ internal object ExportMessages {
 
     private const val MAX_NAME_CHARS = 80
     private const val MAX_OWNER_CHARS = 24
+    private const val SESSION_SOURCE_LABEL = "宿主会话"
     private const val PUBLIC_SOURCE_LABEL = "公开来源"
     private const val ILLEGAL_CHARS = "\\/:*?\"<>|"
     private val WHITESPACE = Regex("\\s+")
