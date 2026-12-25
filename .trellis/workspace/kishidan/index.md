@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 19
-- **Last Active**: 2026-12-17
+- **Total Sessions**: 20
+- **Last Active**: 2026-12-25
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~617 | Active |
+| `journal-1.md` | ~647 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 20 | 2026-12-25 | 宿主登录态下载、播放器入口和导出弹窗 | `afd06bb` | `magical-mirai` |
 | 19 | 2026-12-17 | Android 15 统一复制、冷启动同步与 README backlog 验收 | `9b04381`, `d1f27a4`, `13260c5`, `df53299`, `da73bb2`, `0d70cd0`, `f99d386` | `magical-mirai` |
 | 18 | 2026-12-16 | Long-press mall and short links | `506c155` | `magical-mirai` |
 | 17 | 2026-12-16 | 恢复竖屏视频默认进入详情页 | `0efc8a4` | `magical-mirai` |

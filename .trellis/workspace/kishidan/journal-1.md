@@ -615,3 +615,33 @@ xagapro 国际版 3.20.4 三处正文复制、失败回退、模块进程退出�
 ### Next Steps
 
 - 真实发送须另行授权。待补首次 Vector 同步、直播互动与投票、其他手机适配。
+
+
+## Session 20: 宿主登录态下载、播放器入口和导出弹窗
+<!-- trellis-session: v=2 fp=d65b85fb98d8bbf1 -->
+
+**Date**: 2026-12-25
+**Task**: 宿主登录态下载、播放器入口和导出弹窗
+**Branch**: `magical-mirai`
+
+### Summary
+
+在国际版 3.20.4 复用已有登录态下载当前分 P，保留匿名回退与只读缓存导出。播放器入口随控件显隐，更新首层弹窗。用户同意按已验证范围归档。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `afd06bb` | feat: prefer host-session video downloads and refresh player export controls |
+
+### Testing
+
+- [OK] 导出 JVM 241/241，assembleDebug 通过，Lint 0 错误、30 警告。Android 15 单 P 授权 1080P 与匿名 480P 完整解码通过，最终包验证了弹窗分支。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 多 P、下载中取消、登录失效、已有缓存完整导出及深色、横屏和大字号未在本轮实机复测。
