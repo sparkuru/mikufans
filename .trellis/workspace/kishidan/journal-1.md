@@ -697,3 +697,25 @@ xagapro 国际版 3.20.4 三处正文复制、失败回退、模块进程退出�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 23: Android 15 回归与国际版三项广告适配
+<!-- trellis-session: v=2 fp=8bc0b7bf3c6b0b05 -->
+
+**Date**: 2026-12-30
+**Task**: Android 15 回归与国际版三项广告适配
+**Branch**: `magical-mirai`
+
+### Summary
+
+完成 7 项回归，恢复首页、详情、Chronos 注册。定向 JVM 32 项和真机受控断言 46 项通过，真实投放未命中。临时探针已撤回，原包与设置已恢复。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `5b10ad5` | fix: restore international 3.20.4 feed, detail and Chronos ad filters |
+
+### Status
+
+[OK] **Completed**

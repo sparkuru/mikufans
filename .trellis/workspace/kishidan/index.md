@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 22
+- **Total Sessions**: 23
 - **Last Active**: 2026-12-30
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~699 | Active |
+| `journal-1.md` | ~721 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 23 | 2026-12-30 | Android 15 回归与国际版三项广告适配 | `5b10ad5` | `magical-mirai` |
 | 22 | 2026-12-30 | Hook 健康与诊断 | `7faac57` | `magical-mirai` |
 | 21 | 2026-12-30 | 下载画质选择、并行传输和直播弹窗净化 | `1f8428b` | `magical-mirai` |
 | 20 | 2026-12-25 | 宿主登录态下载、播放器入口和导出弹窗 | `afd06bb` | `magical-mirai` |
