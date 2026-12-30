@@ -432,3 +432,13 @@ A modal progress dialog also needs an explicit background path: detach and close
 **Diagnostic logs.** The Vector framework persists only whitelisted tags such as `VectorContext`; the module's usual `mikufans` tag and `android.util.Log` calls do not appear in its log view. During device investigation log through the whitelisted tag with a fixed prefix, and remove that instrumentation before committing. Absence of a log is not evidence that a hook did not run.
 
 **JVM stub checks.** The hako image is the only place with a usable `javac` in this project; run standalone stub harnesses through `./hako bash -c '...'` against the cached libxposed API jar instead of assuming a host JDK.
+
+### International 3.20.4 ad filters
+
+- **Scope.** Apply these entry points only to the international 8230800 main process under the existing feature switches.
+- **Signatures.** Check both the `h.e` result and `IndexFeedFragmentV2.lC(List)` / `DB(List)` inputs. Match `DetailRelateService.K(t)` with CM and `S(t)` with GAME. For `nb.e.a`, require the exact UGC service at argument 2. For `RemoteServiceHandler.g(List,long,long)`, check only host AdDanmakuBean objects with a positive float predicate.
+- **Contract.** Preserve order, object identity, source lists and time arguments. Replace only the affected list on removal. Do not infer promotions from titles or query text.
+- **Failure handling.** Skip unresolved signatures. Pass through unknown items, mismatched methods, mall bridges and nulls. Do not initialize card helpers during hook registration. Early `isAdCard()` calls can break host startup before the router initializes.
+- **Examples.** A mixed Chronos list keeps ordinary items. An all-float list becomes an empty copy. A normal video with `?source=game_center` stays visible.
+- **Checks.** Run focused HomeRecommendAd, VerticalVideo, VideoDetailBannerAd and ChronosPromotion tests. Compare enabled and disabled registrations on device. Distinguish callback counts, nonempty inputs and observed removals.
+- **Probe timing.** Run synthetic classification only after a real feed callback has processed its list. A startup probe can poison class initialization even when it catches the exception. An empty UGC banner source proves entry only.

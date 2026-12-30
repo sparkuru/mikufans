@@ -1,5 +1,6 @@
 package im.majo.mikufans.feats.hook
 
+import android.os.Build
 import im.majo.mikufans.ModuleSettings
 import im.majo.mikufans.ModuleSettingsBridge
 import im.majo.mikufans.feats.BaseRoamingHook
@@ -19,9 +20,16 @@ import im.majo.mikufans.feats.setObjectField
 import java.lang.reflect.Array as JavaArray
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.lang.reflect.Proxy
 import java.util.ArrayList
 import java.util.LinkedHashMap
+
+private const val CHRONOS_PROMOTION_HOST = "com.bilibili.app.in"
+private const val REMOTE_SERVICE_HANDLER =
+    "tv.danmaku.biliplayerv2.service.interact.biz.chronos.chronosrpc.remote.RemoteServiceHandler"
+private const val CHRONOS_AD_DANMAKU_BEAN =
+    "tv.danmaku.biliplayerv2.service.interact.biz.model.AdDanmakuBean"
 
 class ChronosPromotionHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private var blockedCount = 0
@@ -237,7 +245,8 @@ class ChronosPromotionHook(env: RoamingEnv) : BaseRoamingHook(env) {
             installViewProgressHook(remoteHandler) +
             installCommandDanmakuHook(remoteHandler) +
             installRemoteAddDanmakuHook(remoteHandler) +
-            installAdFloatExposureHook(remoteHandler)
+            installAdFloatExposureHook(remoteHandler) +
+            installInternationalAdFloatHook(remoteHandler)
     }
 
     private fun installChronosMessageSenderHook(): Int {
@@ -541,6 +550,30 @@ class ChronosPromotionHook(env: RoamingEnv) : BaseRoamingHook(env) {
             }
         }
         log("startHook: ChronosPromotion ad float at ${method.declaringClass.name}.${method.name}")
+        return 1
+    }
+
+    @Suppress("DEPRECATION")
+    private fun installInternationalAdFloatHook(remoteHandler: Class<*>): Int {
+        if (env.packageName != CHRONOS_PROMOTION_HOST || env.processName != env.packageName) return 0
+        val supported = runCatching {
+            val info = env.hostContext.packageManager.getPackageInfo(env.packageName, 0)
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                info.versionCode.toLong()
+            }
+            isChronosPromotionInternational3204(env.packageName, env.processName, info.versionName, code)
+        }.getOrDefault(false)
+        if (!supported) return 0
+
+        val beanType = CHRONOS_AD_DANMAKU_BEAN.from(classLoader) ?: return 0
+        val filter = ChronosPromotionFloatFilter.resolve(remoteHandler, beanType) ?: return 0
+        env.hookBefore(filter.method) { param ->
+            val removed = filter.filterArguments(param.args)
+            if (removed > 0) logBlocked("adFloatView:$removed")
+        }
+        log("startHook: ChronosPromotion international ad float at ${filter.method.declaringClass.name}.${filter.method.name}")
         return 1
     }
 
@@ -1563,8 +1596,6 @@ class ChronosPromotionHook(env: RoamingEnv) : BaseRoamingHook(env) {
         private const val CHRONOS_RPC_HANDLER =
             "tv.danmaku.biliplayerv2.service.interact.biz.chronos.chronosrpc.a"
         private const val CHRONOS_LOCAL_HANDLER = "ei1.j"
-        private const val REMOTE_SERVICE_HANDLER =
-            "tv.danmaku.biliplayerv2.service.interact.biz.chronos.chronosrpc.remote.RemoteServiceHandler"
         private const val CHRONOS_MESSAGE_SENDER = "di1.b"
         private const val ADD_CUSTOM_DANMAKU_REQUEST =
             "tv.danmaku.biliplayerv2.service.interact.biz.chronos.chronosrpc.methods.send.AddCustomDanmaku\$Request"
@@ -1816,5 +1847,60 @@ class ChronosPromotionHook(env: RoamingEnv) : BaseRoamingHook(env) {
             "activity://playset/watch-later",
             "bilibili.com/blackboard/activity",
         )
+    }
+}
+
+internal fun isChronosPromotionInternational3204(
+    packageName: String,
+    processName: String,
+    versionName: String?,
+    versionCode: Long,
+): Boolean = packageName == CHRONOS_PROMOTION_HOST &&
+    processName == packageName && versionName == "3.20.4" && versionCode == 8_230_800L
+
+internal fun findChronosPromotionFloatMethod(handler: Class<*>): Method? = runCatching {
+    handler.declaredMethods.singleOrNull { method ->
+        method.name == "g" && Modifier.isPublic(method.modifiers) &&
+            !Modifier.isStatic(method.modifiers) && !Modifier.isAbstract(method.modifiers) &&
+            method.returnType == Void.TYPE &&
+            method.parameterTypes.contentEquals(arrayOf(List::class.java, Long::class.javaPrimitiveType, Long::class.javaPrimitiveType))
+    }
+}.getOrNull()
+
+internal fun findChronosPromotionFloatPredicates(bean: Class<*>): List<Method>? = runCatching {
+    listOf("isFloatView", "isFloatViewActivities", "isFloatViewPermanent").map { name ->
+        bean.declaredMethods.singleOrNull { method ->
+            method.name == name && Modifier.isPublic(method.modifiers) &&
+                !Modifier.isStatic(method.modifiers) && !Modifier.isAbstract(method.modifiers) &&
+                method.parameterCount == 0 && method.returnType == Boolean::class.javaPrimitiveType
+        } ?: return null
+    }
+}.getOrNull()
+
+internal class ChronosPromotionFloatFilter private constructor(
+    val method: Method,
+    private val beanType: Class<*>,
+    private val predicates: List<Method>,
+) {
+    fun filterArguments(args: MutableList<Any?>): Int = runCatching {
+        val original = args.firstOrNull() as? List<*> ?: return 0
+        if (original.isEmpty()) return 0
+        val kept = original.filterNot { item ->
+            item != null && beanType.isInstance(item) && predicates.any { predicate ->
+                predicate.invoke(item) == true
+            }
+        }
+        val removed = original.size - kept.size
+        if (removed > 0) args[0] = ArrayList(kept)
+        removed
+    }.getOrDefault(0)
+
+    companion object {
+        fun resolve(handler: Class<*>, bean: Class<*>): ChronosPromotionFloatFilter? {
+            if (handler.name != REMOTE_SERVICE_HANDLER || bean.name != CHRONOS_AD_DANMAKU_BEAN) return null
+            val method = findChronosPromotionFloatMethod(handler) ?: return null
+            val predicates = findChronosPromotionFloatPredicates(bean) ?: return null
+            return ChronosPromotionFloatFilter(method, bean, predicates)
+        }
     }
 }

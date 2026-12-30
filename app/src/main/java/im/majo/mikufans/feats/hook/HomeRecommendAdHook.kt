@@ -1,15 +1,15 @@
 ﻿package im.majo.mikufans.feats.hook
 
-import android.content.pm.ApplicationInfo
 import android.net.Uri
+import android.os.Build
 import im.majo.mikufans.ModuleSettings
-import im.majo.mikufans.ModuleSettingsBridge
 import im.majo.mikufans.feats.BaseRoamingHook
 import im.majo.mikufans.feats.MethodHookParam
 import im.majo.mikufans.feats.RoamingEnv
 import im.majo.mikufans.feats.allFields
 import im.majo.mikufans.feats.from
 import im.majo.mikufans.feats.hookAfter
+import im.majo.mikufans.feats.hookBefore
 import im.majo.mikufans.feats.methodsNamed
 import im.majo.mikufans.feats.setIntField
 import im.majo.mikufans.feats.setObjectField
@@ -19,24 +19,27 @@ import java.lang.reflect.Modifier
 
 class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private var fieldWriteFailedLogged = false
-    private var itemDebugFailedLogged = false
-    private val methodCache = mutableMapOf<Class<*>, MutableMap<String, Method?>>()
-    private val serializedStringFieldCache = mutableMapOf<Class<*>, MutableMap<String, Field?>>()
+    private val filter = HomeRecommendAdFilter()
 
     override fun startHook() {
         if (env.processName != env.packageName) return
         ModuleSettings.refreshKnownHomeRecommendItemsCache(prefs)
         val options = currentOptions()
         if (!options.enabled) {
-            log("startHook: HomeRecommendAd disabled, provider=${ModuleSettingsBridge.lastProviderStatus}")
+            log("startHook: HomeRecommendAd disabled")
             return disabled()
+        }
+
+        if (isInternational3204()) {
+            hookInternational3204()
+            return
         }
 
         val holderDataClass = PEGASUS_HOLDER_DATA.from(classLoader)
         val baseDataClass = BASE_PEGASUS_DATA_CLASSES.firstNotNullOfOrNull { it.from(classLoader) }
         val responseClasses = PEGASUS_RESPONSE_CLASSES.mapNotNull { it.from(classLoader) }
         if (responseClasses.isEmpty() || holderDataClass == null) {
-            log("startHook: HomeRecommendAd missing response=$responseClasses holderData=$holderDataClass")
+            log("startHook: HomeRecommendAd signatures unavailable")
             return
         }
 
@@ -58,7 +61,7 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                 }
                 ?: return@forEach
 
-            val symbols = FilterSymbols(
+            val symbols = HomeRecommendAdSymbols(
                 getHolderType = getHolderType,
                 getBizType = holderDataClass.methodsNamed("getBizType")
                     .firstOrNull { it.parameterCount == 0 && !Modifier.isStatic(it.modifiers) },
@@ -84,9 +87,8 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
             )
 
             env.hookAfter(getItems) { param ->
-                (param.result as? List<*>)?.let { logRecommendItems(it, symbols) }
                 val result = handleReturnList(param, symbols, currentOptions())
-                if (result != null && (result.removed > 0 || isDebugModule())) {
+                if (result != null) {
                     val parts = buildList {
                         if (result.removed > 0) {
                             add("removed ${result.removed} item(s) reasons=${result.reasonSummary()}")
@@ -95,7 +97,7 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
                             add("rewrote ${result.rewrittenVerticalAv} vertical_av item(s)")
                         }
                     }.joinToString(separator = " ")
-                    log("HomeRecommendAd $parts from ${getItems.declaringClass.name}.${getItems.name}")
+                    log("HomeRecommendAd $parts")
                 }
             }
             count += 1
@@ -103,154 +105,181 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         log("startHook: HomeRecommendAd methods=$count responseClasses=${responseClasses.size}")
     }
 
-    private fun currentOptions(): FilterOptions =
-        FilterOptions(
+    @Suppress("DEPRECATION")
+    private fun isInternational3204(): Boolean {
+        if (env.packageName != HomeRecommendAdInternational3204.PACKAGE || env.processName != env.packageName) {
+            return false
+        }
+        val info = runCatching { env.hostContext.packageManager.getPackageInfo(env.packageName, 0) }.getOrNull()
+            ?: return false
+        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        return HomeRecommendAdInternational3204.isTarget(env.packageName, env.processName, info.versionName, code)
+    }
+
+    private fun hookInternational3204() {
+        val target = HomeRecommendAdInternational3204.resolve(classLoader)
+        var count = 0
+        if (target != null) {
+            runCatching {
+                env.hookAfter(target.getItems) { param ->
+                    runCatching callback@{
+                        val options = currentOptions()
+                        if (!options.shouldFilter) return@callback
+                        val items = param.result as? List<*> ?: return@callback
+                        val result = filter.filterInternational(items, target, options) ?: return@callback
+                        result.filteredItems?.let {
+                            param.result = it
+                            log("HomeRecommendAd removed ${result.removed} item(s) reasons=${result.reasonSummary()}")
+                        }
+                    }.onFailure { log("HomeRecommendAd recommendation callback failed") }
+                }
+                count += 1
+            }.onFailure { log("HomeRecommendAd response registration failed") }
+        }
+        val classic = HomeRecommendAdClassicInternational3204.resolve(classLoader)
+        classic?.methods?.forEach { method ->
+            runCatching {
+                env.hookBefore(method) { param ->
+                    runCatching callback@{
+                        val options = currentOptions()
+                        if (!options.shouldFilter) return@callback
+                        val items = param.args.getOrNull(0) as? List<*> ?: return@callback
+                        val result = classic.filter(items, options) ?: return@callback
+                        result.filteredItems?.let {
+                            param.args[0] = it
+                            log("HomeRecommendAd removed ${result.removed} item(s) reasons=${result.reasonSummary()}")
+                        }
+                    }.onFailure { log("HomeRecommendAd recommendation callback failed") }
+                }
+                count += 1
+            }.onFailure { log("HomeRecommendAd list registration failed") }
+        }
+        log("startHook: HomeRecommendAd international methods=$count")
+    }
+
+    private fun currentOptions(): HomeRecommendAdOptions =
+        HomeRecommendAdOptions(
             removeAds = ModuleSettings.isPurifyHomeRecommendAdEnabled(prefs),
             removePictures = ModuleSettings.isPurifyHomeRecommendPictureEnabled(prefs),
             removeGamePromos = ModuleSettings.isPurifyHomeRecommendGamePromoEnabled(prefs),
             openVerticalAvInDetail = ModuleSettings.isHomeRecommendVerticalAvDetailEnabled(prefs),
         )
 
-    private fun logRecommendItems(items: List<*>, symbols: FilterSymbols) {
-        if (!isDebugModule()) return
-        log("HomeRecommendFeed items=${items.size}")
-        items.forEachIndexed { index, item ->
-            runCatching {
-                log(describeRecommendItem(index, item, symbols))
-            }.onFailure { throwable ->
-                if (!itemDebugFailedLogged) {
-                    itemDebugFailedLogged = true
-                    log("HomeRecommendFeed item debug failed", throwable)
-                }
+    private fun handleReturnList(
+        param: MethodHookParam,
+        symbols: HomeRecommendAdSymbols,
+        options: HomeRecommendAdOptions,
+    ): HomeRecommendAdResult? {
+        val items = param.result as? List<*> ?: return null
+        val result = filter.filter(items, symbols, options) ?: return null
+        result.filteredItems?.let {
+            param.result = it
+            writeBackFilteredItems(param.thisObject, symbols.itemsField, it)
+        }
+        return result
+    }
+
+    private fun writeBackFilteredItems(target: Any?, field: Field?, items: List<Any?>) {
+        if (target == null || field == null) return
+        runCatching {
+            field.set(target, items)
+        }.onFailure {
+            if (!fieldWriteFailedLogged) {
+                fieldWriteFailedLogged = true
+                log("HomeRecommendAd could not update PegasusResponse items field")
             }
         }
     }
 
-    private fun isDebugModule(): Boolean =
-        (xposed.moduleApplicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-
-    private fun describeRecommendItem(index: Int, item: Any?, symbols: FilterSymbols): String {
-        if (item == null) return "HomeRecommendFeed item index=$index null"
-
-        val holderType = holderTypeOf(item, symbols.getHolderType)
-        val args = callNoArg(item, "getArgs")
-        val upArgs = callNoArg(item, "getUpArgs")
-        val playerArgs = callNoArg(item, "getPlayerArgs")
-        val adInfo = callNoArg(item, "getAdInfo")
-        val extra = callNoArg(item, "getExtra")
-
-        return buildString {
-            append("HomeRecommendFeed item")
-            appendPart("index", index)
-            appendPart("class", item.javaClass.name)
-            appendPart("video", playerArgs != null || callNoArg(item, "getVideoId") != null)
-            appendPart("ad", symbols.adInfoClass?.isInstance(item) == true || adInfo != null)
-            appendPart("holderType", holderType)
-            appendPart("holderStyle", callNoArg(item, "getHolderStyle"))
-            appendPart("holderItemId", callNoArg(item, "getHolderItemId"))
-            appendPart("idx", callNoArg(item, "getIdx"))
-            appendPart("bizType", callNoArg(item, "getBizType"))
-            appendPart("cardType", callNoArg(item, "getCardType"))
-            appendPart("cardGoto", callNoArg(item, "getCardGoto"))
-            appendPart("goTo", callNoArg(item, "getGoTo"))
-            appendPart("fromType", callNoArg(item, "getFromType"))
-            appendPart("id", callNoArg(item, "getId"))
-            appendPart("materialId", callNoArg(item, "getMaterialId"))
-            appendPart("title", callNoArg(item, "getTitle"))
-            appendPart("subtitle", callNoArg(item, "getSubtitle"))
-            appendPart("param", callNoArg(item, "getParam"))
-            appendPart("uri", callNoArg(item, "getUri"))
-            appendPart("cover", callNoArg(item, "getCover"))
-            appendPart("trackId", callNoArg(item, "getTrackId"))
-            appendPart("posRecUniqueId", callNoArg(item, "getPosRecUniqueId"))
-            appendPart("zeroSignal", callNoArg(item, "getZeroSignal"))
-            appendPart("canPlay", callNoArg(item, "getCanPlay"))
-            appendPart("duration", callNoArg(item, "getDuration"))
-            appendPart("videoId", callNoArg(item, "getVideoId"))
-            appendPart("workId", callNoArg(item, "getWorkId"))
-            appendPart("workTitle", callNoArg(item, "getWorkTitle"))
-            appendPart("upperId", callNoArg(item, "getUpperId"))
-            appendPart("upperName", callNoArg(item, "getUpperName"))
-            appendPart("extraUri", callNoArg(item, "getExtraUri"))
-            appendPart("preview", callNoArg(item, "isPreview"))
-            appendPart("args", describeArgs(args))
-            appendPart("upArgs", describeUpArgs(upArgs))
-            appendPart("playerArgs", describePlayerArgs(playerArgs))
-            appendPart("extra", describeExtra(extra))
-            appendPart("adInfo", adInfo?.javaClass?.name)
-        }.limitLength(MAX_LOG_LINE_LENGTH)
+    private companion object {
+        private val PEGASUS_RESPONSE_CLASSES = arrayOf(
+            "com.bilibili.pegasus.data.base.PegasusResponse",
+            "com.bilibili.pegasus.p5730data.p5731base.PegasusResponse",
+            "com.bilibili.pegasus.p5730data.request.PegasusResponseWrapper",
+        )
+        private const val PEGASUS_HOLDER_DATA = "com.bilibili.pegasus.PegasusHolderData"
+        private val BASE_PEGASUS_DATA_CLASSES = arrayOf(
+            "com.bilibili.pegasus.data.base.BasePegasusData",
+            "com.bilibili.pegasus.p5730data.p5731base.BasePegasusData",
+        )
+        private const val HOLDER_STYLE = "com.bilibili.pegasus.HolderStyle"
+        private const val AD_INFO = "com.bilibili.adcommon.data.IAdInfo"
     }
+}
 
-    private fun describeArgs(args: Any?): String? {
-        if (args == null) return null
-        return buildString {
-            appendPart("aid", callNoArg(args, "getAid"))
-            appendPart("upId", callNoArg(args, "getUpId"))
-            appendPart("upName", callNoArg(args, "getUpName"))
-            appendPart("rid", callNoArg(args, "getRid"))
-            appendPart("rname", callNoArg(args, "getRname"))
-            appendPart("tid", callNoArg(args, "getTid"))
-            appendPart("tname", callNoArg(args, "getTname"))
-            appendPart("roomId", callNoArg(args, "getRoomId"))
-            appendPart("online", callNoArg(args, "getOnline"))
-            appendPart("type", callNoArg(args, "getType"))
-            appendPart("trackId", callNoArg(args, "getTrackId"))
-            appendPart("state", callNoArg(args, "getState"))
-            appendPart("convergeType", callNoArg(args, "getConvergeType"))
-            appendPart("follow", callNoArg(args, "isFollow"))
-            appendPart("ipId", callNoArg(args, "getIpId"))
-            appendPart("reportExtraInfo", callNoArg(args, "getReportExtraInfo"))
-        }.trimStart()
-    }
 
-    private fun describeUpArgs(upArgs: Any?): String? {
-        if (upArgs == null) return null
-        return buildString {
-            appendPart("upId", callNoArg(upArgs, "getUpId"))
-            appendPart("upName", callNoArg(upArgs, "getUpName"))
-            appendPart("upFace", callNoArg(upArgs, "getUpFace"))
-            appendPart("selected", callNoArg(upArgs, "getSelected"))
-        }.trimStart()
-    }
+internal data class HomeRecommendAdSymbols(
+    val getHolderType: Method,
+    val getBizType: Method?,
+    val getHolderStyle: Method?,
+    val isSmallCard: Method?,
+    val getAdInfo: Method?,
+    val getCardType: Method?,
+    val getCardGoto: Method?,
+    val getGoTo: Method?,
+    val getUri: Method?,
+    val adInfoClass: Class<*>?,
+    val itemsField: Field?,
+    val unknownStyleIsWide: Boolean = true,
+)
 
-    private fun describePlayerArgs(playerArgs: Any?): String? {
-        if (playerArgs == null) return null
-        return buildString {
-            appendFieldPart("aid", playerArgs)
-            appendFieldPart("cid", playerArgs)
-            appendFieldPart("epid", playerArgs)
-            appendFieldPart("pgcSeasonId", playerArgs)
-            appendFieldPart("roomId", playerArgs)
-            appendFieldPart("fakeDuration", playerArgs)
-            appendFieldPart("isLive", playerArgs)
-            appendFieldPart("isPreview", playerArgs)
-            appendFieldPart("subtype", playerArgs)
-            appendFieldPart("videoType", playerArgs)
-            appendFieldPart("manualPlay", playerArgs)
-            appendFieldPart("hidePlayButton", playerArgs)
-            appendFieldPart("contentMode", playerArgs)
-        }.trimStart()
-    }
+internal data class HomeRecommendAdOptions(
+    val removeAds: Boolean,
+    val removePictures: Boolean,
+    val removeGamePromos: Boolean,
+    val openVerticalAvInDetail: Boolean,
+) {
+    val shouldFilter: Boolean = removeAds || removePictures || removeGamePromos
+    val enabled: Boolean = removeAds || removePictures || removeGamePromos || openVerticalAvInDetail
+}
 
-    private fun describeExtra(extra: Any?): String? {
-        if (extra == null) return null
-        return buildString {
-            appendPart("indexInResponse", callNoArg(extra, "getIndexInResponse"))
-            appendPart("uuid", callNoArg(extra, "getUuid"))
-            appendPart("cardStartTime", callNoArg(extra, "getCardStartTime"))
-            appendPart("exposed", callNoArg(extra, "isExposed"))
-            appendPart("recoverCard", callNoArg(extra, "isRecoverCard"))
-            appendPart("insertCardFlush", callNoArg(extra, "isInsertCardFlush"))
-        }.trimStart()
+internal data class HomeRecommendAdResult(
+    val removed: Int,
+    val rewrittenVerticalAv: Int,
+    val reasons: Map<String, Int>,
+    val filteredItems: List<Any?>?,
+) {
+    fun reasonSummary(): String =
+        reasons.entries.joinToString(",") { (reason, count) -> "$reason:$count" }
+}
+
+internal object HomeRecommendAdGamePromo3204 {
+    private val types = setOf("game_center", "mini_game", "h5_game", "game_promo", "game_promotion")
+
+    fun hasMarker(holderType: String?, cardType: String?, cardGoto: String?): Boolean =
+        listOfNotNull(holderType, cardType, cardGoto).any { it in types }
+
+    fun permitsRoute(cardGoto: String?): Boolean = cardGoto != "av" && cardGoto != "vertical_av"
+
+    fun isGameRoute(uri: String?): Boolean = uri == "bilibili://game" || uri == "bilibili://game/"
+}
+
+
+internal class HomeRecommendAdFilter {
+    private val methodCache = mutableMapOf<Class<*>, MutableMap<String, Method?>>()
+    private val serializedStringFieldCache = mutableMapOf<Class<*>, MutableMap<String, Field?>>()
+
+    fun filterInternational(
+        items: List<*>,
+        target: HomeRecommendAdInternational3204.Target,
+        options: HomeRecommendAdOptions,
+    ): HomeRecommendAdResult? {
+        if (!options.shouldFilter) return null
+        return runCatching {
+            filter(
+                items, target.symbols, options, allowVerticalRewrite = false, holderType = target.holderType,
+                structuredGamePromosOnly = true,
+            )
+        }.getOrNull()
     }
 
     private fun callNoArg(target: Any?, name: String): Any? {
         if (target == null) return null
-        val method = debugNoArgMethod(target.javaClass, name) ?: return null
+        val method = noArgMethod(target.javaClass, name) ?: return null
         return runCatching { method.invoke(target) }.getOrNull()
     }
 
-    private fun debugNoArgMethod(type: Class<*>, name: String): Method? =
+    private fun noArgMethod(type: Class<*>, name: String): Method? =
         synchronized(methodCache) {
             val methods = methodCache.getOrPut(type) { mutableMapOf() }
             if (methods.containsKey(name)) {
@@ -268,52 +297,15 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
             }
         }
 
-    private fun StringBuilder.appendPart(name: String, value: Any?) {
-        append(' ')
-        append(name)
-        append('=')
-        append(formatValue(value))
-    }
-
-    private fun StringBuilder.appendFieldPart(name: String, target: Any) {
-        appendPart(name, fieldValue(target, name))
-    }
-
-    private fun fieldValue(target: Any, name: String): Any? =
-        runCatching {
-            target.javaClass.getField(name).get(target)
-        }.getOrNull()
-
-    private fun formatValue(value: Any?): String =
-        when (value) {
-            null -> "null"
-            is CharSequence -> value.toString().quoteAndLimit()
-            is Array<*> -> value.joinToString(prefix = "[", postfix = "]") { formatValue(it) }
-                .limitLength(MAX_VALUE_LENGTH)
-            is Boolean,
-            is Number -> value.toString()
-            is Map<*, *> -> value.entries.joinToString(prefix = "{", postfix = "}") { (key, mapValue) ->
-                "${formatValue(key)}:${formatValue(mapValue)}"
-            }.limitLength(MAX_VALUE_LENGTH)
-            is Iterable<*> -> value.joinToString(prefix = "[", postfix = "]") { formatValue(it) }
-                .limitLength(MAX_VALUE_LENGTH)
-            else -> value.toString().limitLength(MAX_VALUE_LENGTH)
-        }
-
-    private fun String.quoteAndLimit(): String =
-        "\"" + replace("\n", "\\n").replace("\r", "\\r").limitLength(MAX_VALUE_LENGTH) + "\""
-
-    private fun String.limitLength(maxLength: Int): String =
-        if (length <= maxLength) this else take(maxLength - 3) + "..."
-
-    private fun handleReturnList(
-        param: MethodHookParam,
-        symbols: FilterSymbols,
-        options: FilterOptions,
-    ): FilterResult? {
-        if (!options.enabled) return null
-        val items = param.result as? List<*> ?: return null
-        if (items.isEmpty()) return null
+    fun filter(
+        items: List<*>,
+        symbols: HomeRecommendAdSymbols,
+        options: HomeRecommendAdOptions,
+        allowVerticalRewrite: Boolean = true,
+        holderType: Class<*>? = null,
+        structuredGamePromosOnly: Boolean = false,
+    ): HomeRecommendAdResult? {
+        if (!options.enabled || items.isEmpty()) return null
 
         val shouldFilter = options.shouldFilter
         val filtered = if (shouldFilter) ArrayList<Any?>(items.size) else null
@@ -321,29 +313,34 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         var removed = 0
         var rewrittenVerticalAv = 0
         items.forEach { item ->
+            if (item != null && holderType != null && !holderType.isInstance(item)) {
+                filtered?.add(item)
+                return@forEach
+            }
             if (shouldFilter) {
-                val reason = removeReason(item, symbols, options)
+                val reason = removeReason(item, symbols, options, structuredGamePromosOnly)
                 if (reason != null) {
                     removed += 1
                     reasons[reason] = (reasons[reason] ?: 0) + 1
                     return@forEach
                 }
             }
-            if (options.openVerticalAvInDetail && rewriteVerticalAvToDetail(item, symbols)) {
+            if (allowVerticalRewrite && options.openVerticalAvInDetail && rewriteVerticalAvToDetail(item, symbols)) {
                 rewrittenVerticalAv += 1
             }
             filtered?.add(item)
         }
         if (removed == 0 && rewrittenVerticalAv == 0) return null
 
-        if (removed > 0 && filtered != null) {
-            param.result = filtered
-            writeBackFilteredItems(param.thisObject, symbols.itemsField, filtered)
-        }
-        return FilterResult(removed, rewrittenVerticalAv, reasons)
+        return HomeRecommendAdResult(removed, rewrittenVerticalAv, reasons, filtered.takeIf { removed > 0 })
     }
 
-    private fun removeReason(item: Any?, symbols: FilterSymbols, options: FilterOptions): String? {
+    private fun removeReason(
+        item: Any?,
+        symbols: HomeRecommendAdSymbols,
+        options: HomeRecommendAdOptions,
+        structuredGamePromosOnly: Boolean,
+    ): String? {
         if (item == null) return null
         val holderType = holderTypeOf(item, symbols.getHolderType)
         if (options.removeAds) {
@@ -352,14 +349,18 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
             if (hasAdInfo(item, symbols) && isWideCard(item, symbols)) return "ad_card"
         }
         if (options.removePictures && isPictureCard(item, symbols)) return "picture"
-        if (options.removeGamePromos && isGamePromoCard(item, holderType, symbols)) return "game_promo"
+        if (options.removeGamePromos) {
+            val isPromo = if (structuredGamePromosOnly) isStructuredGamePromoCard(item, holderType, symbols)
+            else isGamePromoCard(item, holderType, symbols)
+            if (isPromo) return "game_promo"
+        }
         return null
     }
 
     private fun holderTypeOf(item: Any, getHolderType: Method): String? =
         runCatching { getHolderType.invoke(item) as? String }.getOrNull()
 
-    private fun isHomeRecommendAd(item: Any, holderType: String?, symbols: FilterSymbols): Boolean {
+    private fun isHomeRecommendAd(item: Any, holderType: String?, symbols: HomeRecommendAdSymbols): Boolean {
         val bizType = invokeString(symbols.getBizType, item)
         val cardType = invokeString(symbols.getCardType, item)
         val cardGoto = invokeString(symbols.getCardGoto, item)
@@ -369,7 +370,7 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
             cardGoto?.startsWith(AD_GOTO_PREFIX) == true
     }
 
-    private fun isPictureCard(item: Any, symbols: FilterSymbols): Boolean {
+    private fun isPictureCard(item: Any, symbols: HomeRecommendAdSymbols): Boolean {
         val cardGoto = invokeString(symbols.getCardGoto, item)
         val goTo = invokeString(symbols.getGoTo, item)
         val uri = invokeString(symbols.getUri, item)
@@ -378,7 +379,16 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
             uri?.startsWith(OPUS_URI_PREFIX) == true
     }
 
-    private fun isGamePromoCard(item: Any, holderType: String?, symbols: FilterSymbols): Boolean {
+    private fun isStructuredGamePromoCard(item: Any, holderType: String?, symbols: HomeRecommendAdSymbols): Boolean {
+        val cardType = invokeString(symbols.getCardType, item)
+        val cardGoto = invokeString(symbols.getCardGoto, item)
+        if (HomeRecommendAdGamePromo3204.hasMarker(holderType, cardType, cardGoto)) return true
+        if (!HomeRecommendAdGamePromo3204.permitsRoute(cardGoto)) return false
+        val uri = invokeString(symbols.getUri, item)
+        return HomeRecommendAdGamePromo3204.isGameRoute(uri)
+    }
+
+    private fun isGamePromoCard(item: Any, holderType: String?, symbols: HomeRecommendAdSymbols): Boolean {
         val title = invokeStringMethod(item, "getTitle")
         val subtitle = invokeStringMethod(item, "getSubtitle")
         val desc = invokeStringMethod(item, "getDesc")
@@ -438,7 +448,7 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
             route.contains("promotion")
     }
 
-    private fun hasAdInfo(item: Any, symbols: FilterSymbols): Boolean =
+    private fun hasAdInfo(item: Any, symbols: HomeRecommendAdSymbols): Boolean =
         symbols.adInfoClass?.isInstance(item) == true || runCatching {
             symbols.getAdInfo?.invoke(item) != null
         }.getOrDefault(false)
@@ -446,7 +456,7 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private fun invokeString(method: Method?, target: Any): String? =
         runCatching { method?.invoke(target)?.toString() }.getOrNull()
 
-    private fun rewriteVerticalAvToDetail(item: Any?, symbols: FilterSymbols): Boolean {
+    private fun rewriteVerticalAvToDetail(item: Any?, symbols: HomeRecommendAdSymbols): Boolean {
         if (item == null) return false
         val cardGoto = invokeString(symbols.getCardGoto, item)
         val goTo = invokeString(symbols.getGoTo, item)
@@ -551,74 +561,17 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
             text.contains("领取福利")
     }
 
-    private fun isWideCard(item: Any, symbols: FilterSymbols): Boolean {
-        val getHolderStyle = symbols.getHolderStyle ?: return true
-        val isSmallCard = symbols.isSmallCard ?: return true
+    private fun isWideCard(item: Any, symbols: HomeRecommendAdSymbols): Boolean {
+        val getHolderStyle = symbols.getHolderStyle ?: return symbols.unknownStyleIsWide
+        val isSmallCard = symbols.isSmallCard ?: return symbols.unknownStyleIsWide
         val smallCard = runCatching {
             val style = getHolderStyle.invoke(item) ?: return@runCatching null
             isSmallCard.invoke(style) as? Boolean
         }.getOrNull()
-        return smallCard != true
-    }
-
-    private fun writeBackFilteredItems(target: Any?, field: Field?, items: List<Any?>) {
-        if (target == null || field == null) return
-        runCatching {
-            field.set(target, items)
-        }.onFailure { throwable ->
-            if (!fieldWriteFailedLogged) {
-                fieldWriteFailedLogged = true
-                log("HomeRecommendAd could not update PegasusResponse items field", throwable)
-            }
-        }
-    }
-
-    private data class FilterSymbols(
-        val getHolderType: Method,
-        val getBizType: Method?,
-        val getHolderStyle: Method?,
-        val isSmallCard: Method?,
-        val getAdInfo: Method?,
-        val getCardType: Method?,
-        val getCardGoto: Method?,
-        val getGoTo: Method?,
-        val getUri: Method?,
-        val adInfoClass: Class<*>?,
-        val itemsField: Field?,
-    )
-
-    private data class FilterOptions(
-        val removeAds: Boolean,
-        val removePictures: Boolean,
-        val removeGamePromos: Boolean,
-        val openVerticalAvInDetail: Boolean,
-    ) {
-        val shouldFilter: Boolean = removeAds || removePictures || removeGamePromos
-        val enabled: Boolean = removeAds || removePictures || removeGamePromos || openVerticalAvInDetail
-    }
-
-    private data class FilterResult(
-        val removed: Int,
-        val rewrittenVerticalAv: Int,
-        val reasons: Map<String, Int>,
-    ) {
-        fun reasonSummary(): String =
-            reasons.entries.joinToString(",") { (reason, count) -> "$reason:$count" }
+        return smallCard?.not() ?: symbols.unknownStyleIsWide
     }
 
     private companion object {
-        private val PEGASUS_RESPONSE_CLASSES = arrayOf(
-            "com.bilibili.pegasus.data.base.PegasusResponse",
-            "com.bilibili.pegasus.p5730data.p5731base.PegasusResponse",
-            "com.bilibili.pegasus.p5730data.request.PegasusResponseWrapper",
-        )
-        private const val PEGASUS_HOLDER_DATA = "com.bilibili.pegasus.PegasusHolderData"
-        private val BASE_PEGASUS_DATA_CLASSES = arrayOf(
-            "com.bilibili.pegasus.data.base.BasePegasusData",
-            "com.bilibili.pegasus.p5730data.p5731base.BasePegasusData",
-        )
-        private const val HOLDER_STYLE = "com.bilibili.pegasus.HolderStyle"
-        private const val AD_INFO = "com.bilibili.adcommon.data.IAdInfo"
         private const val BANNER_V8 = "banner_v8"
         private const val BIZ_TYPE_AD = "AD"
         private const val CM_V2 = "cm_v2"
@@ -630,8 +583,6 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         private const val VIDEO_URI_PREFIX = "bilibili://video/"
         private const val OPUS_URI_PREFIX = "bilibili://opus/"
         private const val GSON_SERIALIZED_NAME = "com.google.gson.annotations.SerializedName"
-        private const val MAX_VALUE_LENGTH = 300
-        private const val MAX_LOG_LINE_LENGTH = 3500
         private val PROMO_TEXT_METHOD_HINTS = listOf(
             "label",
             "badge",
@@ -665,4 +616,3 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         )
     }
 }
-

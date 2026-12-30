@@ -1,6 +1,7 @@
 ﻿package im.majo.mikufans.feats.hook
 
 import android.content.Context
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Space
@@ -38,9 +39,65 @@ class VideoDetailBannerAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         var installed = 0
         if (installGAdVideoDetailProxy()) installed++
         installed += installRelateGameComponentBlock()
+        if (isInternational3204(enabled)) {
+            installed += installInternationalRelateBlock()
+            installed += installInternationalBannerBlock()
+        }
         if (installed == 0) {
             log("startHook: VideoDetailBannerAd no hook point found")
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isInternational3204(enabled: Boolean): Boolean {
+        if (env.packageName != VideoDetailBannerAdInternational3204.PACKAGE ||
+            env.processName != VideoDetailBannerAdInternational3204.PACKAGE
+        ) return false
+        val info = runCatching {
+            env.hostContext.packageManager.getPackageInfo(VideoDetailBannerAdInternational3204.PACKAGE, 0)
+        }.getOrNull() ?: return false
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+        return VideoDetailBannerAdInternational3204.isSupportedHost(
+            enabled, env.packageName, env.processName, info.versionName, code,
+        )
+    }
+
+    private fun installInternationalRelateBlock(): Int {
+        val target = VideoDetailBannerAdInternational3204.resolve(classLoader) ?: run {
+            log("startHook: VideoDetailBannerAd 3.20.4 relate signatures unavailable")
+            return 0
+        }
+        var installed = 0
+        for (method in listOfNotNull(target.cmMethod, target.gameMethod)) {
+            if (runCatching {
+                    env.hookBefore(method) { param ->
+                        if (target.shouldSuppress(method, param.args.firstOrNull())) {
+                            param.result = null
+                            runCatching { logBlocked(if (method == target.cmMethod) "relateCM" else "relateGame") }
+                        }
+                    }
+                }.isSuccess
+            ) installed++
+        }
+        log("startHook: VideoDetailBannerAd 3.20.4 relate methods=$installed")
+        return installed
+    }
+
+    private fun installInternationalBannerBlock(): Int {
+        val target = VideoDetailBannerAdUnderPlayer3204.resolve(classLoader) ?: run {
+            log("startHook: VideoDetailBannerAd 3.20.4 banner signature unavailable")
+            return 0
+        }
+        val installed = runCatching {
+            env.hookBefore(target.method) { param ->
+                if (target.shouldSuppress(param.args.getOrNull(2))) {
+                    param.result = null
+                    runCatching { logBlocked("ugcUnderPlayer") }
+                }
+            }
+        }.isSuccess
+        log("startHook: VideoDetailBannerAd 3.20.4 banner methods=${if (installed) 1 else 0}")
+        return if (installed) 1 else 0
     }
 
     private fun installGAdVideoDetailProxy(): Boolean {
@@ -349,6 +406,112 @@ class VideoDetailBannerAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         private const val RELATE_GAME_COMPONENT =
             "com.bilibili.ship.theseus.united.page.intro.module.relate.game.g"
         private val BLOCKED_METHODS = setOf("getUpperAdView", "getUpperHDView", "getUpperNestView")
+    }
+}
+
+/** The 3.20.4 dispatcher accepts null from K/S and omits the corresponding component. */
+internal class VideoDetailBannerAdInternational3204 private constructor(
+    private val cardClass: Class<*>,
+    private val cardTypeClass: Class<*>,
+    private val getCardType: Method,
+    val cmMethod: Method?,
+    val gameMethod: Method?,
+) {
+    fun shouldSuppress(method: Method, card: Any?): Boolean = runCatching {
+        val expectedType = when (method) {
+            cmMethod -> "CM"
+            gameMethod -> "GAME"
+            else -> return@runCatching false
+        }
+        if (!cardClass.isInstance(card)) return@runCatching false
+        val type = getCardType.invoke(card)
+        cardTypeClass.isInstance(type) && (type as? Enum<*>)?.name == expectedType
+    }.getOrDefault(false)
+
+    companion object {
+        const val PACKAGE = "com.bilibili.app.in"
+        private const val RELATE_PACKAGE = "com.bilibili.ship.theseus.united.page.intro.module.relate"
+        private const val SERVICE = "$RELATE_PACKAGE.DetailRelateService"
+        private const val CARD = "$RELATE_PACKAGE.t"
+        private const val CARD_TYPE = "$RELATE_PACKAGE.RelateCardType"
+        private const val COMPONENT = "com.bilibili.app.gemini.base.ui.RunningUIComponent"
+
+        fun isSupportedHost(
+            enabled: Boolean,
+            packageName: String,
+            processName: String,
+            versionName: String?,
+            versionCode: Long,
+        ): Boolean = enabled && packageName == PACKAGE && processName == PACKAGE &&
+            versionName == "3.20.4" && versionCode == 8_230_800L
+
+        fun resolve(loader: ClassLoader): VideoDetailBannerAdInternational3204? = runCatching {
+            val service = loader.loadClass(SERVICE).takeIf { it.name == SERVICE } ?: return@runCatching null
+            val card = loader.loadClass(CARD).takeIf { it.name == CARD } ?: return@runCatching null
+            val cardType = loader.loadClass(CARD_TYPE).takeIf { it.name == CARD_TYPE && it.isEnum }
+                ?: return@runCatching null
+            val component = loader.loadClass(COMPONENT).takeIf { it.name == COMPONENT } ?: return@runCatching null
+            val getType = card.getDeclaredMethod("t").takeIf {
+                it.declaringClass == card && it.returnType == cardType && !Modifier.isStatic(it.modifiers)
+            } ?: return@runCatching null
+            getType.isAccessible = true
+            val methods = service.declaredMethods
+            val cm = methods.singleOrNull { isRelateMethod(it, service, card, component, "K") }
+            val game = methods.singleOrNull { isRelateMethod(it, service, card, component, "S") }
+            if (cm == null && game == null) return@runCatching null
+            VideoDetailBannerAdInternational3204(card, cardType, getType, cm, game)
+        }.getOrNull()
+
+        fun isRelateMethod(
+            method: Method,
+            service: Class<*>,
+            card: Class<*>,
+            component: Class<*>,
+            name: String,
+        ): Boolean = method.declaringClass == service && method.name == name &&
+            Modifier.isPrivate(method.modifiers) && !Modifier.isStatic(method.modifiers) &&
+            method.returnType == component && method.parameterTypes.contentEquals(arrayOf(card))
+    }
+}
+
+/** The UGC caller passes itself as the bridge and accepts a null ordinary banner. */
+internal class VideoDetailBannerAdUnderPlayer3204 private constructor(
+    val method: Method,
+    private val ugcService: Class<*>,
+) {
+    fun shouldSuppress(bridge: Any?): Boolean = bridge?.javaClass == ugcService
+
+    companion object {
+        private const val BRIDGE_OWNER = "nb.e"
+        private const val BRIDGE = "nb.c"
+        private const val CONFIG = "nb.d"
+        private const val RESULT = "nb.i"
+        private const val UGC_SERVICE = "com.bilibili.ship.theseus.ugc.ad.DetailAdService"
+
+        fun resolve(loader: ClassLoader): VideoDetailBannerAdUnderPlayer3204? = runCatching {
+            val owner = loader.loadClass(BRIDGE_OWNER).takeIf { it.name == BRIDGE_OWNER } ?: return@runCatching null
+            val bridge = loader.loadClass(BRIDGE).takeIf { it.name == BRIDGE } ?: return@runCatching null
+            val config = loader.loadClass(CONFIG).takeIf { it.name == CONFIG } ?: return@runCatching null
+            val result = loader.loadClass(RESULT).takeIf { it.name == RESULT } ?: return@runCatching null
+            val ugc = loader.loadClass(UGC_SERVICE).takeIf {
+                it.name == UGC_SERVICE && bridge.isAssignableFrom(it)
+            } ?: return@runCatching null
+            val method = owner.declaredMethods.singleOrNull { isBannerMethod(it, owner, bridge, config, result) }
+                ?: return@runCatching null
+            VideoDetailBannerAdUnderPlayer3204(method, ugc)
+        }.getOrNull()
+
+        fun isBannerMethod(
+            method: Method,
+            owner: Class<*>,
+            bridge: Class<*>,
+            config: Class<*>,
+            result: Class<*>,
+        ): Boolean = method.declaringClass == owner && method.name == "a" &&
+            Modifier.isPublic(method.modifiers) && !Modifier.isStatic(method.modifiers) &&
+            method.returnType == result && method.parameterTypes.contentEquals(
+                arrayOf(ViewGroup::class.java, List::class.java, bridge, config, List::class.java, List::class.java),
+            )
     }
 }
 
