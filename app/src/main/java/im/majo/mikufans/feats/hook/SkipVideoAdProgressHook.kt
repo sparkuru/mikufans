@@ -34,7 +34,7 @@ class SkipVideoAdProgressHook(env: RoamingEnv) : BaseRoamingHook(env) {
     override fun startHook() {
         if (env.processName != env.packageName) return
         ModuleSettings.refreshSkipVideoAdCache(prefs)
-        if (!ModuleSettings.isSkipVideoAdEnabledCached(prefs)) return
+        if (!ModuleSettings.isSkipVideoAdEnabledCached(prefs)) return disabled()
 
         val count = hookProgressTrackDraw() +
             hookStorySeekBarLifecycle() +

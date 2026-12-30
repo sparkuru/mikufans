@@ -79,43 +79,6 @@ class IntroActivity : Activity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun applyWindowInsets(root: ScrollView) {
-        val paddingLeft = root.paddingLeft
-        val paddingTop = root.paddingTop
-        val paddingRight = root.paddingRight
-        val paddingBottom = root.paddingBottom
-        root.setOnApplyWindowInsetsListener { _, insets ->
-            val safeInsets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                intArrayOf(safe.left, safe.top, safe.right, safe.bottom)
-            } else {
-                val left = insets.systemWindowInsetLeft
-                val top = insets.systemWindowInsetTop
-                val right = insets.systemWindowInsetRight
-                val bottom = insets.systemWindowInsetBottom
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    val cutout = insets.displayCutout
-                    intArrayOf(
-                        maxOf(left, cutout?.safeInsetLeft ?: 0),
-                        maxOf(top, cutout?.safeInsetTop ?: 0),
-                        maxOf(right, cutout?.safeInsetRight ?: 0),
-                        maxOf(bottom, cutout?.safeInsetBottom ?: 0),
-                    )
-                } else {
-                    intArrayOf(left, top, right, bottom)
-                }
-            }
-            root.setPadding(
-                paddingLeft + safeInsets[0],
-                paddingTop + safeInsets[1],
-                paddingRight + safeInsets[2],
-                paddingBottom + safeInsets[3],
-            )
-            insets
-        }
-        root.requestApplyInsets()
-    }
-
     private fun createTitle(): TextView {
         return TextView(this).apply {
             text = getString(R.string.intro_title)
@@ -161,4 +124,41 @@ class IntroActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+}
+
+internal fun applyWindowInsets(root: ScrollView) {
+    val paddingLeft = root.paddingLeft
+    val paddingTop = root.paddingTop
+    val paddingRight = root.paddingRight
+    val paddingBottom = root.paddingBottom
+    root.setOnApplyWindowInsetsListener { _, insets ->
+        val safeInsets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            intArrayOf(safe.left, safe.top, safe.right, safe.bottom)
+        } else {
+            val left = insets.systemWindowInsetLeft
+            val top = insets.systemWindowInsetTop
+            val right = insets.systemWindowInsetRight
+            val bottom = insets.systemWindowInsetBottom
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val cutout = insets.displayCutout
+                intArrayOf(
+                    maxOf(left, cutout?.safeInsetLeft ?: 0),
+                    maxOf(top, cutout?.safeInsetTop ?: 0),
+                    maxOf(right, cutout?.safeInsetRight ?: 0),
+                    maxOf(bottom, cutout?.safeInsetBottom ?: 0),
+                )
+            } else {
+                intArrayOf(left, top, right, bottom)
+            }
+        }
+        root.setPadding(
+            paddingLeft + safeInsets[0],
+            paddingTop + safeInsets[1],
+            paddingRight + safeInsets[2],
+            paddingBottom + safeInsets[3],
+        )
+        insets
+    }
+    root.requestApplyInsets()
 }

@@ -9,7 +9,7 @@ import im.majo.mikufans.feats.hookAfterMethod
 
 class TeenagersModeHook(env: RoamingEnv) : BaseRoamingHook(env) {
     override fun startHook() {
-        if (!ModuleSettings.isBlockTeenagersModeDialogEnabled(prefs)) return
+        if (!ModuleSettings.isBlockTeenagersModeDialogEnabled(prefs)) return disabled()
 
         val count = TARGET_ACTIVITIES.sumOf { name ->
             val activityClass = name.from(classLoader) ?: return@sumOf 0

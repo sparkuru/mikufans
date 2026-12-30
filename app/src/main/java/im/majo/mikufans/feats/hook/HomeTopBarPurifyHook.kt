@@ -24,7 +24,7 @@ class HomeTopBarPurifyHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val hideSearchDefaultWord = ModuleSettings.isHideHomeSearchDefaultWordEnabled(prefs)
         if (!hideGameMenu && !hideSearchDefaultWord) {
             log("startHook: HomeTopBarPurify disabled")
-            return
+            return disabled()
         }
 
         val count =

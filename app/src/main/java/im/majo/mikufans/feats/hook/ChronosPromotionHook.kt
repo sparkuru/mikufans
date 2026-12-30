@@ -38,7 +38,7 @@ class ChronosPromotionHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (env.processName != env.packageName) return
         if (!ModuleSettings.isBlockChronosPromotionEnabled(prefs)) {
             log("startHook: ChronosPromotion disabled, provider=${ModuleSettingsBridge.lastProviderStatus}")
-            return
+            return disabled()
         }
 
         val installed = installLocalHandlerHooks() +

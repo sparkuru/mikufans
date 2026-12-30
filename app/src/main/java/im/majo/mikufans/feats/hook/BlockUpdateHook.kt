@@ -28,7 +28,7 @@ class BlockUpdateHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
     override fun startHook() {
         if (env.packageName != TARGET_PACKAGE || env.processName != TARGET_PACKAGE) return
-        if (!isSupportedVersion()) return
+        if (!isSupportedVersion()) return unsupported()
 
         installRecoveryUpdateHook()
         installHostUpdateHooks()

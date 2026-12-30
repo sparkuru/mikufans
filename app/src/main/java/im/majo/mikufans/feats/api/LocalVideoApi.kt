@@ -22,10 +22,10 @@ internal class LocalVideoApi(env: RoamingEnv) : BaseRoamingHook(env) {
     @Suppress("DEPRECATION")
     override fun startHook() {
         if (env.packageName != "com.bilibili.app.in" || env.processName != env.packageName) return
-        if (!prefs.getBoolean(ModuleSettings.KEY_LOCAL_API_ENABLED, false)) return
+        if (!prefs.getBoolean(ModuleSettings.KEY_LOCAL_API_ENABLED, false)) return disabled()
         val info = env.hostContext.packageManager.getPackageInfo(env.packageName, 0)
         val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-        if (info.versionName != "3.20.4" || code != 8_230_800L) return
+        if (info.versionName != "3.20.4" || code != 8_230_800L) return unsupported()
         thread(isDaemon = true, name = "mikufans-video-api") {
             try {
                 val server = LocalServerSocket("im.majo.mikufans.video.v1")

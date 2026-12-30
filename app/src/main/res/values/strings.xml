@@ -1,5 +1,7 @@
 <resources>
     <!-- 基本資訊 -->
+    <string name="health_title">Hook 健康与诊断</string>
+    <string name="health_summary">查看各进程的安装状态、回调次数与异常历史</string>
     <string name="app_name">mikufans</string>
     <string name="settings_title">mikufans 设置</string>
     <string name="xposed_description">基于 libxposed API 102+ 的 mikufans 模块，主要适配哔哩哔哩国际版 3.20.4，提供功能增强与组件净化等功能。</string>

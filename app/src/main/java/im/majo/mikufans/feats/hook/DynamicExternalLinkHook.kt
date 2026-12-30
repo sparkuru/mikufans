@@ -17,7 +17,7 @@ import java.lang.reflect.Modifier
 
 class DynamicExternalLinkHook(env: RoamingEnv) : BaseRoamingHook(env) {
     override fun startHook() {
-        if (env.packageName != TARGET_PACKAGE || env.processName != TARGET_PACKAGE || !isSupportedVersion()) return
+        if (env.packageName != TARGET_PACKAGE || env.processName != TARGET_PACKAGE || !isSupportedVersion()) return unsupported()
 
         runCatching { installRichCommentPress() }
             .onFailure { log("Rich comment links unavailable: ${it.javaClass.simpleName}") }

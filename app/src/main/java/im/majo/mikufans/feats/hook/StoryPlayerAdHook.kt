@@ -22,7 +22,7 @@ class StoryPlayerAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val enabled = ModuleSettings.isPurifyStoryVideoAdEnabled(prefs)
         if (!enabled) {
             log("startHook: StoryPlayerAd disabled, provider=${ModuleSettingsBridge.lastProviderStatus}")
-            return
+            return disabled()
         }
 
         var hookCount = 0

@@ -56,7 +56,7 @@ class SkipVideoAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
 
     override fun startHook() {
         val config = ModuleSettings.refreshSkipVideoAdCache(prefs)
-        if (!config.enabled) return
+        if (!config.enabled) return disabled()
         SkipVideoAdAutoLike.install(env)
         ensureActivityTracking()
         val count = if (isInternational3204()) {

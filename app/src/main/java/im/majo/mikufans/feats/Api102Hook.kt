@@ -1,5 +1,6 @@
 ﻿package im.majo.mikufans.feats
 
+import im.majo.mikufans.health.*
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 import java.lang.reflect.Method
@@ -27,62 +28,53 @@ class MethodHookParam internal constructor(
 
     internal fun shouldReturnEarly(): Boolean = returnEarly
 
-    fun invokeOriginalMethod(): Any? = chain.proceed(args.toTypedArray())
+    internal var originalFailure: Throwable? = null
+        private set
+
+    fun invokeOriginalMethod(): Any? = try {
+        chain.proceed(args.toTypedArray())
+    } catch (error: Throwable) {
+        originalFailure = error
+        throw error
+    }
 }
 
 typealias Hooker = (MethodHookParam) -> Unit
 typealias Replacer = (MethodHookParam) -> Any?
 
-fun RoamingEnv.hookBefore(executable: Executable, hooker: Hooker) {
-    executable.isAccessible = true
-    xposed.hook(executable)
-        .setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH)
-        .intercept { chain ->
-            val param = MethodHookParam(
-                chain = chain,
-                executable = executable,
-                thisObject = chain.getThisObject(),
-                args = chain.getArgs().toMutableList(),
-            )
-            hooker(param)
-            if (param.shouldReturnEarly()) {
-                param.result
-            } else {
-                chain.proceed(param.args.toTypedArray())
+private fun RoamingEnv.register(executable: Executable, intercept: (MethodHookParam) -> Any?) {
+    health.installing(registration = true) {
+        executable.isAccessible = true
+        xposed.hook(executable)
+            .setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH)
+            .intercept { chain ->
+                intercept(MethodHookParam(chain, executable, chain.getThisObject(), chain.getArgs().toMutableList()))
             }
-        }
+    }
+}
+
+fun RoamingEnv.hookBefore(executable: Executable, hooker: Hooker) {
+    val owner = health
+    register(executable) { param ->
+        owner.callback(Phase.BEFORE, { param.originalFailure }) { hooker(param) }
+        if (param.shouldReturnEarly()) param.result else param.invokeOriginalMethod()
+    }
 }
 
 fun RoamingEnv.hookAfter(executable: Executable, hooker: Hooker) {
-    executable.isAccessible = true
-    xposed.hook(executable)
-        .setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH)
-        .intercept { chain ->
-            val param = MethodHookParam(
-                chain = chain,
-                executable = executable,
-                thisObject = chain.getThisObject(),
-                args = chain.getArgs().toMutableList(),
-            )
-            param.setInitialResult(chain.proceed(param.args.toTypedArray()))
-            hooker(param)
-            param.result
-        }
+    val owner = health
+    register(executable) { param ->
+        param.setInitialResult(param.invokeOriginalMethod())
+        owner.callback(Phase.AFTER, { param.originalFailure }) { hooker(param) }
+        param.result
+    }
 }
 
 fun RoamingEnv.replace(executable: Executable, replacer: Replacer) {
-    executable.isAccessible = true
-    xposed.hook(executable)
-        .setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH)
-        .intercept { chain ->
-            val param = MethodHookParam(
-                chain = chain,
-                executable = executable,
-                thisObject = chain.getThisObject(),
-                args = chain.getArgs().toMutableList(),
-            )
-            replacer(param)
-        }
+    val owner = health
+    register(executable) { param ->
+        owner.callback(Phase.REPLACE, { param.originalFailure }) { replacer(param) }
+    }
 }
 
 fun RoamingEnv.hookBeforeMethod(

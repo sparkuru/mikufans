@@ -21,7 +21,7 @@ class HomeRecommendAutoRefreshHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val enabled = ModuleSettings.isBlockHomeRecommendAutoRefreshEnabled(prefs)
         if (!enabled) {
             log("startHook: HomeRecommendAutoRefresh disabled, provider=${ModuleSettingsBridge.lastProviderStatus}")
-            return
+            return disabled()
         }
 
         val componentClass = AUTO_REFRESH_COMPONENT.from(classLoader)

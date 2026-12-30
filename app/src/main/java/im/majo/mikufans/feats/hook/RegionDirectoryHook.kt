@@ -13,7 +13,7 @@ class RegionDirectoryHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (env.packageName != "com.bilibili.app.in" || env.processName != env.packageName) return
         val info = env.hostContext.packageManager.getPackageInfo(env.packageName, 0)
         val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-        if (info.versionName != "3.20.4" || code != 8_230_800L) return
+        if (info.versionName != "3.20.4" || code != 8_230_800L) return unsupported()
 
         val model = classLoader.loadClass("a12.a")
         val error = model.getDeclaredMethod("m3", Throwable::class.java)

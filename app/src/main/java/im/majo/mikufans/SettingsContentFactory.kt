@@ -614,6 +614,12 @@ class SettingsContentFactory(
 
     private fun aboutRows(): List<View> {
         val rows = mutableListOf<View>()
+        rows += createClickableInfoRow(
+            context.getString(R.string.health_title),
+            context.getString(R.string.health_summary),
+        ) {
+            context.startActivity(Intent(context, im.majo.mikufans.health.HealthActivity::class.java))
+        }.apply { minimumHeight = dp(48) }
         rows += createSwitchRow(
             context.getString(R.string.about_hide_desktop_icon_title),
             context.getString(R.string.about_hide_desktop_icon_summary),

@@ -64,7 +64,7 @@ class MultiRecipientShareHook(env: RoamingEnv) : BaseRoamingHook(env) {
     private var shareSuccessMethod: Method? = null
 
     override fun startHook() {
-        if (!isSupportedHost()) return
+        if (!isSupportedHost()) return unsupported()
         val activityClass = ACTIVITY.from(classLoader) ?: return
         val adapterClass = ADAPTER.from(classLoader) ?: return
         val presenter = PRESENTER.from(classLoader) ?: return

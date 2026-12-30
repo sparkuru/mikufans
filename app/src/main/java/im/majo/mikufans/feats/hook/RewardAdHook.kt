@@ -18,7 +18,7 @@ import java.util.Locale
 
 class RewardAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
     override fun startHook() {
-        if (!ModuleSettings.isSkipRewardAdEnabled(prefs)) return
+        if (!ModuleSettings.isSkipRewardAdEnabled(prefs)) return disabled()
 
         var count = 0
         count += hookRewardActivity()

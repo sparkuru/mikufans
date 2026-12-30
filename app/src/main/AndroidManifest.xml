@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <permission android:name="im.majo.mikufans.permission.REFRESH_HEALTH" android:protectionLevel="signature" />
+    <uses-permission android:name="im.majo.mikufans.permission.REFRESH_HEALTH" />
+
     <queries>
         <package android:name="tv.danmaku.bili" />
         <package android:name="com.bilibili.app.in" />
@@ -40,6 +43,10 @@
                 <category android:name="android.intent.category.INFO" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".health.HealthActivity" android:exported="false" android:label="@string/health_title" />
+
+        <receiver android:name=".health.HealthBootstrap" android:exported="true" />
 
         <provider
             android:name=".ModuleSettingsProvider"

@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class FreeCopyHook(env: RoamingEnv) : BaseRoamingHook(env) {
     override fun startHook() {
-        if (!isSupportedHost()) return
+        if (!isSupportedHost()) return unsupported()
         ensureActivityTracking()
         val dialog = BodyCopyDialog(env, { topActivity?.get() })
         var count = 0

@@ -1,5 +1,6 @@
 ﻿package im.majo.mikufans.feats
 
+import im.majo.mikufans.health.*
 import android.content.Context
 import android.content.SharedPreferences
 import im.majo.mikufans.ModuleSettingsBridge
@@ -74,61 +75,67 @@ object RoamingRuntime {
 
         val hooks = when (processScope) {
             ProcessScope.WEB -> listOf(
-                ::ShareHook,
-                ::RewardAdHook,
+                HookId.ShareHook to ::ShareHook,
+                HookId.RewardAdHook to ::RewardAdHook,
             )
 
             ProcessScope.DOWNLOAD -> listOf(
-                ::DownloadThreadHook,
+                HookId.DownloadThreadHook to ::DownloadThreadHook,
             )
 
             ProcessScope.MAIN -> listOf(
-                ::SettingHook,
-                ::SplashAdHook,
-                ::BlockUpdateHook,
-                ::RelationWebHook,
-                ::RegionDirectoryHook,
-                ::LiveRoomHook,
-                ::ShareHook,
-                ::BatchRepostHook,
-                ::MultiRecipientShareHook,
-                ::FreeCopyHook,
-                ::DynamicExternalLinkHook,
-                ::PaidEmoticonHook,
-                ::TelemetryHook,
-                ::BottomBarHook,
-                ::HomeComponentHideHook,
-                ::HomeRecommendAdHook,
-                ::VerticalVideoHook,
-                ::HomeRecommendAutoRefreshHook,
-                ::HomeTopBarPurifyHook,
-                ::StoryPlayerAdHook,
-                ::VideoDetailBannerAdHook,
-                ::TryFreeQualityHook,
-                ::ChronosPromotionHook,
-                ::SkipVideoAdHook,
-                ::SkipVideoAdProgressHook,
-                ::RewardAdHook,
-                ::AutoLikeHook,
-                ::AccessKeyHook,
-                ::TeenagersModeHook,
-                ::VideoCommentHook,
-                ::CommentPictureHook,
-                ::MineProfileHook,
-                ::VideoExportHook,
-                ::LocalVideoApi,
-                ::PlaybackReplyHook,
+                HookId.SettingHook to ::SettingHook,
+                HookId.SplashAdHook to ::SplashAdHook,
+                HookId.BlockUpdateHook to ::BlockUpdateHook,
+                HookId.RelationWebHook to ::RelationWebHook,
+                HookId.RegionDirectoryHook to ::RegionDirectoryHook,
+                HookId.LiveRoomHook to ::LiveRoomHook,
+                HookId.ShareHook to ::ShareHook,
+                HookId.BatchRepostHook to ::BatchRepostHook,
+                HookId.MultiRecipientShareHook to ::MultiRecipientShareHook,
+                HookId.FreeCopyHook to ::FreeCopyHook,
+                HookId.DynamicExternalLinkHook to ::DynamicExternalLinkHook,
+                HookId.PaidEmoticonHook to ::PaidEmoticonHook,
+                HookId.TelemetryHook to ::TelemetryHook,
+                HookId.BottomBarHook to ::BottomBarHook,
+                HookId.HomeComponentHideHook to ::HomeComponentHideHook,
+                HookId.HomeRecommendAdHook to ::HomeRecommendAdHook,
+                HookId.VerticalVideoHook to ::VerticalVideoHook,
+                HookId.HomeRecommendAutoRefreshHook to ::HomeRecommendAutoRefreshHook,
+                HookId.HomeTopBarPurifyHook to ::HomeTopBarPurifyHook,
+                HookId.StoryPlayerAdHook to ::StoryPlayerAdHook,
+                HookId.VideoDetailBannerAdHook to ::VideoDetailBannerAdHook,
+                HookId.TryFreeQualityHook to ::TryFreeQualityHook,
+                HookId.ChronosPromotionHook to ::ChronosPromotionHook,
+                HookId.SkipVideoAdHook to ::SkipVideoAdHook,
+                HookId.SkipVideoAdProgressHook to ::SkipVideoAdProgressHook,
+                HookId.RewardAdHook to ::RewardAdHook,
+                HookId.AutoLikeHook to ::AutoLikeHook,
+                HookId.AccessKeyHook to ::AccessKeyHook,
+                HookId.TeenagersModeHook to ::TeenagersModeHook,
+                HookId.VideoCommentHook to ::VideoCommentHook,
+                HookId.CommentPictureHook to ::CommentPictureHook,
+                HookId.MineProfileHook to ::MineProfileHook,
+                HookId.VideoExportHook to ::VideoExportHook,
+                HookId.LocalVideoApi to ::LocalVideoApi,
+                HookId.PlaybackReplyHook to ::PlaybackReplyHook,
             )
             ProcessScope.UNSUPPORTED -> emptyList()
         }
 
-        hooks.forEach { factory ->
-            val hook = factory(env)
-            runCatching { hook.startHook() }
+        val stats = mutableListOf<HookStats>()
+        val started = android.os.SystemClock.elapsedRealtimeNanos()
+        hooks.forEach { (id, factory) ->
+            val owner = runCatching { HookStats(id).also(stats::add) }.getOrNull()
+            val scoped = RoamingEnv(xposed, packageName, processName, env.hostContext, classLoader, log)
+            scoped.health = owner
+            val hook = factory(scoped)
+            runCatching { owner.installing { hook.startHook() } }
                 .onFailure { env.log("Hook failed: ${hook.javaClass.simpleName}", it) }
         }
 
-        env.log("mikufans runtime installed ${hooks.size} hook(s)")
+        runCatching { HealthPublisher.start(env, started, stats) }
+        env.log("mikufans runtime started ${hooks.size} hook factories")
     }
 
     private fun resolveProcessScope(packageName: String, processName: String): ProcessScope {
@@ -157,6 +164,8 @@ class RoamingEnv(
     val classLoader: ClassLoader,
     private val logger: (String, Throwable?) -> Unit,
 ) {
+    internal var health: HookStats? = null
+
     val prefs: SharedPreferences
         get() = ModuleSettingsBridge.instance
 
@@ -194,6 +203,15 @@ abstract class BaseRoamingHook(
     protected fun log(message: String, throwable: Throwable? = null) {
         env.log(message, throwable)
     }
+
+    protected fun disabled() = healthSkip(Skip.DISABLED)
+    protected fun unsupported() = healthSkip(Skip.UNSUPPORTED)
+
+    private fun healthSkip(reason: Skip) {
+        runCatching { env.health?.skip(reason) }
+    }
+
+    protected fun installPart(block: () -> Unit) = runCatching { env.health.installing(block = block) }
 
     abstract fun startHook()
 }

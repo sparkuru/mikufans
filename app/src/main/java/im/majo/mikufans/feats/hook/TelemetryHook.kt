@@ -24,7 +24,7 @@ class TelemetryHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val info = runCatching { env.hostContext.packageManager.getPackageInfo(TELEMETRY_TARGET_PACKAGE, 0) }.getOrNull()
             ?: return
         val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
-        if (!isSupportedTelemetryHost(env.packageName, env.processName, info.versionName, code)) return
+        if (!isSupportedTelemetryHost(env.packageName, env.processName, info.versionName, code)) return unsupported()
 
         val crashConfig = "b91.a".from(classLoader)
         install(

@@ -32,7 +32,7 @@ class VideoDetailBannerAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val enabled = ModuleSettings.isBlockVideoDetailBannerAdEnabled(prefs)
         if (!enabled) {
             log("startHook: VideoDetailBannerAd disabled, provider=${ModuleSettingsBridge.lastProviderStatus}")
-            return
+            return disabled()
         }
 
         var installed = 0

@@ -26,7 +26,7 @@ class DownloadThreadHook(env: RoamingEnv) : BaseRoamingHook(env) {
     }
 
     override fun startHook() {
-        if (!ModuleSettings.isCustomDownloadThreadEnabled(prefs)) return
+        if (!ModuleSettings.isCustomDownloadThreadEnabled(prefs)) return disabled()
 
         var count = 0
         findListenerTypes().forEach { type ->

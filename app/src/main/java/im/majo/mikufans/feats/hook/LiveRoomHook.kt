@@ -13,19 +13,24 @@ class LiveRoomHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (env.packageName != "com.bilibili.app.in" || env.processName != env.packageName) return
         val info = env.hostContext.packageManager.getPackageInfo(env.packageName, 0)
         val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-        if (info.versionName != "3.20.4" || code != 8_230_800L) return
+        if (info.versionName != "3.20.4" || code != 8_230_800L) return unsupported()
 
+        var enabled = false
         if (ModuleSettings.isBlockLiveSwipeEnabled(prefs)) {
-            runCatching { blockSwipe() }.onFailure { log("Live swipe unavailable", it) }
+            enabled = true
+            installPart { blockSwipe() }.onFailure { log("Live swipe unavailable", it) }
         }
         if (prefs.getBoolean(ModuleSettings.KEY_BLOCK_LIVE_POPUPS_ENABLED, false)) {
-            runCatching { blockCards() }.onFailure { log("Live cards unavailable", it) }
-            runCatching { blockAutomaticReservation() }.onFailure { log("Live reservation popup unavailable", it) }
-            runCatching { blockUserResearch() }.onFailure { log("Live survey popup unavailable", it) }
+            enabled = true
+            installPart { blockCards() }.onFailure { log("Live cards unavailable", it) }
+            installPart { blockAutomaticReservation() }.onFailure { log("Live reservation popup unavailable", it) }
+            installPart { blockUserResearch() }.onFailure { log("Live survey popup unavailable", it) }
         }
         if (prefs.getBoolean(ModuleSettings.KEY_BLOCK_LIVE_CART_ENABLED, false)) {
-            runCatching { blockShopping() }.onFailure { log("Live shopping unavailable", it) }
+            enabled = true
+            installPart { blockShopping() }.onFailure { log("Live shopping unavailable", it) }
         }
+        if (!enabled) disabled()
     }
 
     private fun blockCards() {

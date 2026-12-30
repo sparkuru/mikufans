@@ -80,11 +80,11 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val exportEnabled = ModuleSettings.isVideoExportEnabled(prefs)
         if (!exportEnabled && !prefs.getBoolean(ModuleSettings.KEY_LOCAL_API_ENABLED, false)) {
             log("VideoExport skipped: disabled by setting")
-            return
+            return disabled()
         }
         if (!isSupportedVersion()) {
             log("VideoExport skipped: unsupported host version")
-            return
+            return unsupported()
         }
         val repositoryType = ARCHIVE_REPOSITORY.from(classLoader)
         val serviceType = MENU_SERVICE.from(classLoader)

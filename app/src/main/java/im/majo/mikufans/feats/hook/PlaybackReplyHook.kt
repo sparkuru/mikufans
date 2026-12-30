@@ -31,7 +31,7 @@ class PlaybackReplyHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (env.packageName != HOST_PACKAGE || env.processName != env.packageName) return
         if (!isSupportedVersion()) {
             log("VideoExport reply hook skipped: unsupported host version")
-            return
+            return unsupported()
         }
         val facade = FACADE.from(classLoader)
         val replyType = REPLY.from(classLoader)

@@ -14,7 +14,7 @@ class AutoLikeHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (env.processName != env.packageName) return
         if (!ModuleSettings.isAutoLikeVideoDetailEnabled(prefs)) {
             log("AutoLike disabled")
-            return
+            return disabled()
         }
 
         env.hookAfterMethod(Activity::class.java, "onResume") { param ->

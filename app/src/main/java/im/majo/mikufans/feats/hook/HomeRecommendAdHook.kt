@@ -29,7 +29,7 @@ class HomeRecommendAdHook(env: RoamingEnv) : BaseRoamingHook(env) {
         val options = currentOptions()
         if (!options.enabled) {
             log("startHook: HomeRecommendAd disabled, provider=${ModuleSettingsBridge.lastProviderStatus}")
-            return
+            return disabled()
         }
 
         val holderDataClass = PEGASUS_HOLDER_DATA.from(classLoader)

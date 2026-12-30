@@ -15,7 +15,7 @@ import im.majo.mikufans.feats.hookBeforeMethod
 class RelationWebHook(env: RoamingEnv) : BaseRoamingHook(env) {
     override fun startHook() {
         if (env.packageName != RELATION_HOST_PACKAGE || env.processName != RELATION_HOST_PACKAGE) return
-        if (!isSupportedHost()) return
+        if (!isSupportedHost()) return unsupported()
 
         val count = env.hookBeforeMethod(
             Activity::class.java,

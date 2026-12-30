@@ -14,7 +14,7 @@ class TryFreeQualityHook(env: im.majo.mikufans.feats.RoamingEnv) : BaseRoamingHo
         if (env.processName != env.packageName) return
         if (!ModuleSettings.isUnlockVideoFeaturesEnabled(prefs)) {
             log("startHook: TryFreeQuality disabled")
-            return
+            return disabled()
         }
 
         var methods = 0
