@@ -19,7 +19,7 @@
 - mode: guided
 - serial authorization: current session only, Android 15 xagapro first. Ask before sending messages or other sensitive actions.
 - next priority: the two P0 tasks ([统一复制](tasks/archive/2026-12/12-17-unified-copy/prd.md), [设置冷启动](tasks/archive/2026-12/12-17-settings-cold-start/prd.md)) are archived after human-optional final review; the user confirmed the migration plan and authorized archiving. 19 tasks are archived within their original scope, with P2 gaps retained. The batch-repost task is archived; its real message sending remains unverified.
-- last milestone: [Hook 健康与诊断](tasks/archive/2026-12/12-30-hook-health-diagnostics/verification.md) 于 2026-12-30 按用户确认的范围归档。
+- last milestone: [国际版三项广告适配](tasks/archive/2026-12/12-30-intl-ad-compat/verification.md) 与 Android 15 回归于 2026-12-30 归档，真实投放待现场样本复核。
 - next pulse: on a project-relevant request
 
 ## 2026-12-17 优先级
@@ -36,6 +36,7 @@
 
 | Work | State | Readiness and evidence |
 | --- | --- | --- |
+| [国际版三项广告适配](tasks/archive/2026-12/12-30-intl-ad-compat/verification.md) | archived · `5b10ad5` | 定向 JVM 32 项、真机受控断言 46 项通过，首页、详情、Chronos 注册 3、3、1。真实横幅源为空，未观察到真实广告移除。 |
 | [Android 15 回归](tasks/archive/2026-12/12-30-android15-hook-regression/verification.md) | archived · 基线 `7faac57` | 7 项场景通过，发现 5 项未注册和 1 项统计盲区。CommentPicture、TeenagersMode、AccessKey 注册统计待核实。 |
 | [Hook 健康与诊断](tasks/archive/2026-12/12-30-hook-health-diagnostics/prd.md) | archived · `7faac57` | JVM 406 项通过，Android 15 验证三个进程刷新、离线历史、导出和清空。新增连接接收器警告及未测范围见[验收记录](tasks/archive/2026-12/12-30-hook-health-diagnostics/verification.md)。 |
 | [下载增强与直播净化](tasks/archive/2026-12/12-29-download-live-enhancements/prd.md) | archived · `1f8428b` | 导出 JVM 261 项、直播预约 2 项通过。Android 15 完整解码两份样本，验证并行取消、后台返回、预约开关和调查事件。通知权限关闭，无现成缓存，取消可能留下目标文件，档位与实际尺寸可能不同。见[验收记录](tasks/archive/2026-12/12-29-download-live-enhancements/verification.md)。 |
