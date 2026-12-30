@@ -1,0 +1,30 @@
+{
+  "id": "download-live-enhancements",
+  "name": "download-live-enhancements",
+  "title": "国际版下载增强与直播弹窗净化",
+  "description": "统筹画质选择、音视频并行下载及直播预约和满意度调查拦截的集成验收",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "kishidan",
+  "assignee": "kishidan",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-30",
+  "branch": null,
+  "base_branch": "magical-mirai",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-29-download-quality",
+    "12-29-parallel-media-download",
+    "12-29-live-reservation-qoe"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
