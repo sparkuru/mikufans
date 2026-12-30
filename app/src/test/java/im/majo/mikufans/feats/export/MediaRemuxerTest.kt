@@ -71,17 +71,19 @@ class MediaRemuxerTest {
         assertEquals(123L, success.bytesWritten)
         assertFalse(success.usedTempFile)
         assertFalse(success.tempFileLeftover)
-        assertEquals(1, progress.size)
-        assertEquals(12L, progress[0].totalBytes)
+        assertEquals(listOf(TransferPhase.MERGING, TransferPhase.MERGING, TransferPhase.SAVING),
+            progress.map { it.phase })
+        assertEquals(12L, progress[1].totalBytes)
     }
 
     @Test
     fun `a rejected descriptor falls back to a private file and cleans it up`() {
         val fixture = fixture()
         val backend = FakeBackend().apply { rejectFirstMuxer = true }
+        val progress = mutableListOf<RemuxProgress>()
 
         val result = withOpenOutput(fixture.directory) { output ->
-            remuxer(backend, fixture).remux(fixture.request, output, { false })
+            remuxer(backend, fixture).remux(fixture.request, output, { false }) { progress += it }
         }
 
         assertTrue(result is RemuxResult.Success)
@@ -89,6 +91,8 @@ class MediaRemuxerTest {
         assertTrue(success.usedTempFile)
         assertFalse(success.tempFileLeftover)
         assertEquals(1, backend.copyCalls)
+        assertTrue(progress.any { it.phase == TransferPhase.RETRYING_OUTPUT })
+        assertEquals(TransferPhase.SAVING, progress.last().phase)
         assertTrue(fixture.tempDir.listFiles().isNullOrEmpty())
     }
 

@@ -568,9 +568,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         }
         // The archive repository is a snapshot of the video's first part; the player
         // knows the part that is actually on screen after a switch.
-        val identity = currentPartIdentity(activity)
-            ?.let { (aid, cid) -> repositoryIdentity.copy(aid = aid, cid = cid) }
-            ?: repositoryIdentity
+        val identity = repositoryIdentity.withCurrentPart(currentPartIdentity(activity))
         flow?.showExportMenu(activity, identity)
     }
 
@@ -611,7 +609,7 @@ class VideoExportHook(env: RoamingEnv) : BaseRoamingHook(env) {
         if (archive.bvid != bvid) return "video_mismatch"
         val part = currentPartIdentity(activity)
         if (part != null && part.first != archive.aid) return "video_mismatch"
-        val identity = if (part == null) archive else archive.copy(cid = part.second)
+        val identity = archive.withCurrentPart(part)
         if (reply.isDone) return "not_ready"
         val dialog = export.showExportMenu(activity, identity) ?: return "not_ready"
         if (!dialog.isShowing) return "not_ready"

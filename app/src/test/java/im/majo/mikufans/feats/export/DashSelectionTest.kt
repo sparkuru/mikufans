@@ -6,6 +6,23 @@ import org.junit.Test
 
 class DashSelectionTest {
     @Test
+    fun `manual tiers are deduplicated and require usable AVC and AAC addresses`() {
+        val videos = listOf(
+            video(80, 7, 3_000_000), video(80, 7, 4_000_000),
+            video(64, 12, 5_000_000), video(32, 7, 900_000),
+            video(16, 7, 100_000, base = "https://example.org/not-allowed"),
+        )
+        val audio = listOf(media(30280, 0, 192_000), media(30216, 0, 64_000))
+        assertEquals(listOf(80, 32), DashSelection.qualityIds(videos, audio))
+        val exact = DashSelection.selectExact(videos, audio, 80) as MediaSelection.Selected
+        assertEquals(4_000_000L, exact.video.bandwidth)
+        assertEquals(30280, exact.audio.id)
+        assertEquals(MediaSelection.Rejected(ExportErrorCode.QUALITY_UNAVAILABLE), DashSelection.selectExact(videos, audio, 64))
+        assertEquals(emptyList<Int>(), DashSelection.qualityIds(videos, listOf(media(30280, 0, 192_000).copy(codecs = "ec-3"))))
+        assertEquals(emptyList<Int>(), DashSelection.qualityIds(videos, listOf(media(999, 0, 192_000))))
+    }
+
+    @Test
     fun `the quality reported by the host wins when it is available as H264`() {
         val reply = reply(
             quality = 32,

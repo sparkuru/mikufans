@@ -15,6 +15,7 @@ internal data class DashMedia(
     val bandwidth: Long,
     val baseUrl: String,
     val backupUrls: List<String>,
+    val codecs: String? = null,
 )
 
 /**
@@ -130,6 +131,7 @@ internal data class DirectPlaybackReply(
                     bandwidth = bandwidth,
                     baseUrl = baseUrl,
                     backupUrls = backups,
+                    codecs = (item.member("getCodecs") as? String)?.take(128),
                 )
             }
             return result

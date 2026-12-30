@@ -30,40 +30,62 @@ internal interface HostSessionTransport {
 internal class HostSessionPlayurlSource(
     private val transportFactory: () -> HostSessionTransport,
 ) : DirectMediaSource {
-    override fun obtain(task: ExportTask, checkCancelled: () -> Boolean): MediaSelection {
+    override fun obtain(task: ExportTask, checkCancelled: () -> Boolean): MediaSelection =
+        withPlayurl(task, null, checkCancelled, {
+            DashSelection.select(it.videos, it.audios, preferredQuality = null)
+        }, { MediaSelection.Rejected(it) })
+
+    override fun obtainExact(task: ExportTask, qualityId: Int, checkCancelled: () -> Boolean): MediaSelection =
+        withPlayurl(task, qualityId, checkCancelled, {
+            DashSelection.selectExact(it.videos, it.audios, qualityId)
+        }, { MediaSelection.Rejected(it) })
+
+    override fun qualities(task: ExportTask, checkCancelled: () -> Boolean): QualityOptions =
+        withPlayurl(task, DISCOVERY_QUALITY, checkCancelled, {
+            QualityOptions.Available(DashSelection.qualityIds(it.videos, it.audios))
+        }, { QualityOptions.Rejected(it) })
+
+    private fun <T> withPlayurl(
+        task: ExportTask,
+        qualityId: Int?,
+        checkCancelled: () -> Boolean,
+        use: (AuthorizedPlayurl.Playurl) -> T,
+        reject: (ExportErrorCode) -> T,
+    ): T {
         if (checkCancelled()) throw MediaCancelledException()
-        if (!task.isValid()) return MediaSelection.Rejected(ExportErrorCode.TASK_INVALID)
+        if (!task.isValid()) return reject(ExportErrorCode.TASK_INVALID)
         if (task.source != ExportSource.DIRECT) {
-            return MediaSelection.Rejected(ExportErrorCode.SOURCE_UNSUPPORTED)
+            return reject(ExportErrorCode.SOURCE_UNSUPPORTED)
         }
         val transport = transportFactory()
         try {
             if (!transport.open(checkCancelled)) {
-                return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
+                return reject(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
             }
             val navJson = transport.evaluate(AuthorizedPlayurl.navScript(), checkCancelled)
-                ?: return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
+                ?: return reject(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
             val nav = AuthorizedPlayurl.parseNav(navJson)
-                ?: return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
+                ?: return reject(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
             if (!nav.login) {
-                return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
+                return reject(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
             }
             val playurlJson = transport.evaluate(
-                AuthorizedPlayurl.playurlScript(task.aid, task.cid),
+                AuthorizedPlayurl.playurlScript(task.aid, task.cid, qualityId),
                 checkCancelled,
-            ) ?: return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
+            ) ?: return reject(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
             val playurl = AuthorizedPlayurl.parsePlayurl(playurlJson)
-                ?: return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
+                ?: return reject(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
             if (playurl.isPreview || playurl.drmTechType != 0) {
-                return MediaSelection.Rejected(ExportErrorCode.DIRECT_RESTRICTED)
+                return reject(ExportErrorCode.DIRECT_RESTRICTED)
             }
-            return DashSelection.select(
-                videos = playurl.videos,
-                audios = playurl.audios,
-                preferredQuality = null,
-            )
+            if (checkCancelled()) throw MediaCancelledException()
+            return use(playurl)
         } finally {
             transport.close()
         }
+    }
+
+    private companion object {
+        const val DISCOVERY_QUALITY = 127
     }
 }

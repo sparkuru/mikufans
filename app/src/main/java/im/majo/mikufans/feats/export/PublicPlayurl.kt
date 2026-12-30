@@ -12,7 +12,7 @@ internal object PublicPlayurl {
     /** Bound for the whole response body; the observed sample is far smaller. */
     const val MAX_RESPONSE_CHARS = DashJson.MAX_RESPONSE_CHARS
 
-    fun select(json: String): MediaSelection {
+    fun select(json: String, qualityId: Int? = null): MediaSelection {
         val root = MiniJson.parseObject(json, MAX_RESPONSE_CHARS)
             ?: return rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE)
         val code = root["code"].longValue()
@@ -21,6 +21,12 @@ internal object PublicPlayurl {
 
         val data = root["data"] as? Map<*, *>
             ?: return rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE)
+        if (data.containsKey("is_preview") && when (val preview = data["is_preview"]) {
+                is Boolean -> preview
+                is Number -> preview.toDouble() != 0.0
+                else -> true
+            } || data.containsKey("drm_tech_type") && data["drm_tech_type"].intValue() != 0
+        ) return rejected(ExportErrorCode.DIRECT_RESTRICTED)
         val dash = data["dash"] as? Map<*, *>
             ?: return rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE)
 
@@ -28,7 +34,11 @@ internal object PublicPlayurl {
             ?: return rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE)
         val audios = DashJson.representations(dash["audio"])
             ?: return rejected(ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE)
-        return DashSelection.select(videos = videos, audios = audios, preferredQuality = null)
+        return if (qualityId == null) {
+            DashSelection.select(videos = videos, audios = audios, preferredQuality = null)
+        } else {
+            DashSelection.selectExact(videos, audios, qualityId)
+        }
     }
 
     private fun rejected(code: ExportErrorCode) = MediaSelection.Rejected(code)

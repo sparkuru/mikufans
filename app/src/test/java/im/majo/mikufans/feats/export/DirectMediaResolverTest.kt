@@ -7,6 +7,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 class DirectMediaResolverTest {
     @get:Rule
@@ -92,7 +93,7 @@ class DirectMediaResolverTest {
         assertEquals(MediaOrigin.PUBLIC, resolution.origin)
         assertEquals(1, fallback.obtained)
         // No host attempt: the public video and audio are the only requests.
-        assertEquals(listOf("video", "audio"), downloader.kinds)
+        assertEquals(listOf("audio", "video"), downloader.kinds.sorted())
         resolver.release()
     }
 
@@ -180,7 +181,7 @@ class DirectMediaResolverTest {
         assertEquals(32, success.qualityId)
         assertEquals(DashSelection.H264_CODEC_ID, success.codecId)
         assertEquals(MediaOrigin.HOST, success.origin)
-        assertEquals(listOf("video", "audio"), downloader.kinds)
+        assertEquals(listOf("audio", "video"), downloader.kinds.sorted())
 
         assertTrue(resolver.release())
         assertFalse(success.video.exists())
@@ -197,7 +198,8 @@ class DirectMediaResolverTest {
 
         assertEquals(MediaResolution.Failure(ExportErrorCode.DOWNLOAD_FAILED), resolution)
         val directory = File(temporary.root, "mikufans-export/${task().tempKey()}-media")
-        assertTrue(File(directory, "video.m4s").isFile)
+        assertFalse(File(directory, "video.m4s").exists())
+        assertFalse(File(directory, "audio.m4s").exists())
         assertTrue(resolver.release())
         assertFalse(directory.exists())
     }
@@ -234,8 +236,9 @@ class DirectMediaResolverTest {
         assertEquals(1, fallback.obtained)
         assertEquals(32, (resolution as MediaResolution.Success).qualityId)
         assertEquals(MediaOrigin.PUBLIC, resolution.origin)
-        // Host video, then the fallback video and audio.
-        assertEquals(listOf("video", "video", "audio"), downloader.kinds)
+        // The failed host attempt may already have started its audio worker.
+        assertEquals(2, downloader.kinds.count { it == "video" })
+        assertTrue(downloader.kinds.count { it == "audio" } in 1..2)
         resolver.release()
     }
 
@@ -357,7 +360,7 @@ class DirectMediaResolverTest {
     }
 
     @Test
-    fun `progress reports the downloaded bytes of each track`() {
+    fun `progress combines both tracks without moving backwards`() {
         val downloader = FakeDownloader(size = 1_000L)
         val resolver = resolver(replies = PlaybackReplySource { _, _ -> reply() }, downloader = downloader)
         val reports = mutableListOf<RemuxProgress>()
@@ -365,11 +368,10 @@ class DirectMediaResolverTest {
         resolver.resolve(task(), onProgress = { reports += it })
 
         assertTrue(reports.size >= 4)
-        assertEquals(1_000L, reports.first().totalBytes)
-        assertEquals(listOf(TransferPhase.VIDEO, TransferPhase.VIDEO, TransferPhase.AUDIO, TransferPhase.AUDIO),
-            reports.map { it.phase })
-        assertEquals(listOf(500L, 1000L, 500L, 1000L), reports.map { it.bytes })
-        assertEquals(1_000L, reports.last().totalBytes)
+        assertTrue(reports.all { it.phase == TransferPhase.DOWNLOAD })
+        assertTrue(reports.zipWithNext().all { (a, b) -> a.bytes <= b.bytes })
+        assertEquals(2_000L, reports.last().bytes)
+        assertEquals(2_000L, reports.last().totalBytes)
         resolver.release()
     }
 
@@ -651,7 +653,7 @@ class DirectMediaResolverTest {
         private val size: Long = 512L,
         private val failFirstRequests: Int = 0,
     ) : MediaDownloader {
-        val kinds = mutableListOf<String>()
+        val kinds = CopyOnWriteArrayList<String>()
         private var requests = 0
 
         override fun download(
@@ -660,11 +662,10 @@ class DirectMediaResolverTest {
             checkCancelled: () -> Boolean,
             onBytes: (downloaded: Long, expected: Long) -> Unit,
         ): DownloadOutcome {
-            requests++
             val kind = if (target.name.startsWith("video")) "video" else "audio"
             kinds += kind
             if (cancelled) throw MediaCancelledException()
-            if (requests <= failFirstRequests) return DownloadOutcome.Failed(failure)
+            if (kind == "video" && ++requests <= failFirstRequests) return DownloadOutcome.Failed(failure)
             if (kind == failOn) return DownloadOutcome.Failed(failure)
             // Two chunks so progress is observable before the file is complete.
             val chunk = size / 2

@@ -3,16 +3,26 @@ package im.majo.mikufans.feats.export.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Handler
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import im.majo.mikufans.ModuleSettings
 import im.majo.mikufans.feats.RoamingEnv
 import im.majo.mikufans.feats.export.AndroidCacheEntrySource
 import im.majo.mikufans.feats.export.AndroidHostSessionTransport
 import im.majo.mikufans.feats.export.CachedPart
-import im.majo.mikufans.feats.export.DirectMediaResolver
 import im.majo.mikufans.feats.export.DirectMediaSource
+import im.majo.mikufans.feats.export.DashSelection
 import im.majo.mikufans.feats.export.ExportEngine
 import im.majo.mikufans.feats.export.HostSessionPlayurlSource
+import im.majo.mikufans.feats.export.MediaCancelledException
+import im.majo.mikufans.feats.export.QualityOptions
 import im.majo.mikufans.feats.export.ExportErrorCode
 import im.majo.mikufans.feats.export.ExportInterruptResult
 import im.majo.mikufans.feats.export.ExportSource
@@ -34,10 +44,7 @@ internal class ExportFlow(
     private val mainHandler: Handler,
 ) {
     private val saf = ExportSaf(env, mainHandler) { message, error -> env.log(message, error) }
-    // Evaluated only when a direct job builds its resolver after the save is confirmed,
-    // so turning the switch off after hook install never creates a session request and
-    // a cache export never assembles an authorized source. The WebView itself is created
-    // per task when the source obtains media, never during pre-flight.
+    // Only a user-initiated direct query or job can create a host-session source.
     private val sessionSource: () -> DirectMediaSource? = {
         if (ModuleSettings.isVideoExportEnabled(env.prefs)) {
             HostSessionPlayurlSource {
@@ -60,6 +67,9 @@ internal class ExportFlow(
     private var preparing = 0
     private var pickerOwner: WeakReference<Activity>? = null
     private var activeDialog: WeakReference<AlertDialog>? = null
+    private var qualityOwner: WeakReference<Activity>? = null
+    private var qualityDialog: WeakReference<AlertDialog>? = null
+    private var pendingQualityRetry: Pair<ExportTask, String>? = null
 
     fun isBusy(): Boolean = ExportJobs.isRunning() || preparing > 0 ||
         pickerOwner?.get()?.let(::isActivityAlive) == true || activeDialog?.get()?.isShowing == true
@@ -74,11 +84,18 @@ internal class ExportFlow(
      *
      * @return false when no job is running in this process or the page cannot host it.
      */
-    fun attachProgress(activity: Activity): Boolean = runner.attach(activity)
+    fun attachProgress(activity: Activity): Boolean {
+        if (runner.attach(activity)) return true
+        val pending = pendingQualityRetry ?: return false
+        pendingQualityRetry = null
+        showQualityUnavailable(activity, pending.first, pending.second)
+        return true
+    }
 
     /** Releases the page's dialog; the job keeps running and a later page can attach. */
     fun detachProgress(activity: Activity) {
         runner.detach(activity)
+        if (qualityOwner?.get() === activity) qualityDialog?.get()?.dismiss()
     }
 
     fun showExportMenu(activity: Activity, identity: ExportIdentity): AlertDialog? {
@@ -129,6 +146,10 @@ internal class ExportFlow(
             toast(ExportMessages.BUSY)
             return
         }
+        if (!identity.currentPartVerified) {
+            toast(ExportMessages.PART_IDENTITY_UNAVAILABLE)
+            return
+        }
         val task = ExportTask(
             source = ExportSource.DIRECT,
             bvid = identity.bvid,
@@ -144,63 +165,138 @@ internal class ExportFlow(
             toast(ExportMessages.TASK_INVALID)
             return
         }
-        val activityRef = WeakReference(activity)
-        preparing++
-        Thread({
-            val preparation = try {
-                ExportEngine.directResolver(
-                    context = env.hostContext,
-                    logger = { message, error -> env.log(message, error) },
-                )
-                    .prepare(task)
-            } catch (error: Exception) {
-                env.log("video export direct check failed: ${error.javaClass.simpleName}", null)
-                null
-            }
-            mainHandler.post {
-                preparing--
-                showDirectPreparation(activityRef.get(), task, identity.ownerName, preparation)
-            }
-        }, "mikufans-export-direct").start()
+        pendingQualityRetry = null
+        val suggestedName = ExportMessages.suggestedFileName(task.partTitle, null, task.page, identity.ownerName)
+        showQualityPicker(activity, task, suggestedName)
     }
 
-    private fun showDirectPreparation(
-        activity: Activity?,
-        task: ExportTask,
-        ownerName: String,
-        preparation: DirectMediaResolver.Preparation?,
-    ) {
-        if (activity == null || !isActivityAlive(activity)) return
-        when {
-            preparation is DirectMediaResolver.Preparation.Rejected -> {
-                showMessageDialog(activity, ExportMessages.errorMessage(preparation.code))
+    private fun showQualityPicker(activity: Activity, task: ExportTask, suggestedName: String) {
+        runCatching {
+            val padding = dp(activity, 20)
+            val layout = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(padding, padding, padding, 0)
             }
-
-            preparation is DirectMediaResolver.Preparation.Ready -> {
-                confirmDirectDownload(activity, task, ownerName)
+            layout.addView(TextView(activity).apply {
+                text = "当前分 P · ${task.partTitle}\nCID ${task.cid}"
+                textSize = 16f
+            })
+            val status = TextView(activity).apply { text = ExportMessages.QUALITY_LOADING }
+            layout.addView(status)
+            val group = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
+            val scroll = ScrollView(activity).apply {
+                isFillViewport = false
+                addView(group)
             }
-
-            else -> showMessageDialog(activity, ExportMessages.errorMessage(ExportErrorCode.DOWNLOAD_FAILED))
+            layout.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 240)))
+            val retry = Button(activity).apply {
+                text = ExportMessages.QUALITY_RETRY
+                minHeight = dp(activity, 48)
+                visibility = View.GONE
+            }
+            layout.addView(retry)
+            val query = QualityQuery()
+            var selectedQuality: Int? = null
+            fun renderOptions(ids: List<Int>) {
+                group.removeAllViews()
+                selectedQuality = null
+                fun addOption(label: String, quality: Int?) {
+                    val button = RadioButton(activity).apply {
+                        id = View.generateViewId()
+                        text = label
+                        minHeight = dp(activity, 48)
+                        setOnClickListener { selectedQuality = quality }
+                    }
+                    group.addView(button, RadioGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    if (quality == null) button.isChecked = true
+                }
+                addOption(ExportMessages.QUALITY_AUTO, null)
+                ids.forEach { id -> addOption(DashSelection.qualityLabel(id), id) }
+            }
+            renderOptions(emptyList())
+            val dialog = hostDialog(activity)
+                .setTitle(ExportMessages.DIALOG_TITLE)
+                .setView(layout)
+                .setPositiveButton(ExportMessages.CONFIRM, null)
+                .setNegativeButton(ExportMessages.CANCEL, null)
+                .create()
+            dialog.setOnDismissListener {
+                query.cancel()
+                if (qualityDialog?.get() === dialog) {
+                    qualityDialog = null
+                    qualityOwner = null
+                }
+            }
+            dialog.show()
+            activeDialog = WeakReference(dialog)
+            qualityDialog = WeakReference(dialog)
+            qualityOwner = WeakReference(activity)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val choice = selectedQuality
+                dialog.dismiss()
+                beginTask(activity, task, suggestedName, choice)
+            }
+            fun startQuery() {
+                val token = query.begin()
+                status.text = ExportMessages.QUALITY_LOADING
+                retry.visibility = View.GONE
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+                Thread({
+                    val result = try {
+                        ExportEngine.queryQualities(
+                            env.hostContext, task, sessionSource,
+                            { token.get() || Thread.currentThread().isInterrupted },
+                            { message, error -> env.log(message, error) },
+                        )
+                    } catch (cancelled: MediaCancelledException) {
+                        QualityOptions.Available(emptyList(), queryFailed = true)
+                    } catch (error: Exception) {
+                        env.log("video export quality query failed: ${error.javaClass.simpleName}", null)
+                        QualityOptions.Available(emptyList(), queryFailed = true)
+                    }
+                    mainHandler.post {
+                        if (!query.accepts(token) || !dialog.isShowing || !isActivityAlive(activity)) return@post
+                        when (result) {
+                            is QualityOptions.Rejected -> {
+                                dialog.dismiss()
+                                showMessageDialog(activity, ExportMessages.errorMessage(result.code))
+                            }
+                            is QualityOptions.Available -> {
+                                renderOptions(result.ids)
+                                status.text = when {
+                                    result.queryFailed -> ExportMessages.QUALITY_QUERY_FAILED
+                                    result.ids.isEmpty() -> ExportMessages.QUALITY_EMPTY
+                                    else -> ExportMessages.directConfirmMessage()
+                                }
+                                retry.visibility = if (result.queryFailed) View.VISIBLE else View.GONE
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                            }
+                        }
+                    }
+                }, "mikufans-export-quality").start()
+            }
+            retry.setOnClickListener { startQuery() }
+            startQuery()
+        }.onFailure { error ->
+            env.log("video export quality picker failed: ${error.javaClass.simpleName}", null)
         }
     }
 
-    private fun confirmDirectDownload(activity: Activity, task: ExportTask, ownerName: String) {
+    private fun showQualityUnavailable(activity: Activity, task: ExportTask, suggestedName: String) {
+        if (!isActivityAlive(activity)) {
+            pendingQualityRetry = task to suggestedName
+            return
+        }
         runCatching {
             hostDialog(activity)
                 .setTitle(ExportMessages.DIALOG_TITLE)
-                .setMessage(ExportMessages.directConfirmMessage())
-                .setPositiveButton(ExportMessages.CONFIRM) { _, _ ->
-                    beginTask(
-                        activity,
-                        task,
-                        ExportMessages.suggestedFileName(task.partTitle, null, task.page, ownerName),
-                    )
+                .setMessage(ExportMessages.errorMessage(ExportErrorCode.QUALITY_UNAVAILABLE))
+                .setPositiveButton(ExportMessages.QUALITY_RESELECT) { _, _ ->
+                    showQualityPicker(activity, task, suggestedName)
                 }
                 .setNegativeButton(ExportMessages.CANCEL, null)
                 .show().also { activeDialog = WeakReference(it) }
-        }.onFailure { error ->
-            env.log("video export direct confirm failed: ${error.javaClass.simpleName}", null)
-        }
+        }.onFailure { pendingQualityRetry = task to suggestedName }
     }
 
     /**
@@ -208,7 +304,7 @@ internal class ExportFlow(
      * Both sources share this so the recovery notice and the order of steps cannot
      * drift apart.
      */
-    private fun beginTask(activity: Activity, task: ExportTask, suggestedName: String) {
+    private fun beginTask(activity: Activity, task: ExportTask, suggestedName: String, qualityId: Int? = null) {
         if (ExportJobs.isRunning()) {
             toast(ExportMessages.BUSY)
             return
@@ -226,7 +322,7 @@ internal class ExportFlow(
                 }
                 val current = activityRef.get()
                 if (current == null || !isActivityAlive(current)) return@post
-                requestTarget(current, task, suggestedName)
+                requestTarget(current, task, suggestedName, qualityId)
             }
         }, "mikufans-export-state").start()
     }
@@ -318,14 +414,17 @@ internal class ExportFlow(
         )
     }
 
-    private fun requestTarget(activity: Activity, task: ExportTask, suggestedName: String) {
+    private fun requestTarget(activity: Activity, task: ExportTask, suggestedName: String, qualityId: Int?) {
         val activityRef = WeakReference(activity)
         val requested = saf.request(activity, suggestedName) { uri, outcome ->
             if (pickerOwner === activityRef) pickerOwner = null
             when (outcome) {
                 SafOutcome.ACCEPTED -> {
                     if (uri != null) {
-                        runner.start(activityRef.get()?.takeIf(::isActivityAlive), task, uri)
+                        runner.start(activityRef.get()?.takeIf(::isActivityAlive), task, uri, qualityId) { page ->
+                            if (page == null) pendingQualityRetry = task to suggestedName
+                            else showQualityUnavailable(page, task, suggestedName)
+                        }
                     }
                 }
 

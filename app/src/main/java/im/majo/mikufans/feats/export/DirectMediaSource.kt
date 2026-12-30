@@ -14,6 +14,29 @@ internal fun interface DirectMediaSource {
      * when the user cancelled before a result was available.
      */
     fun obtain(task: ExportTask, checkCancelled: () -> Boolean): MediaSelection
+
+    /** Existing source implementations remain valid; a single result must match exactly. */
+    fun obtainExact(task: ExportTask, qualityId: Int, checkCancelled: () -> Boolean): MediaSelection =
+        when (val result = obtain(task, checkCancelled)) {
+            is MediaSelection.Selected -> if (result.qualityId == qualityId && result.video.id == qualityId) {
+                result
+            } else {
+                MediaSelection.Rejected(ExportErrorCode.QUALITY_UNAVAILABLE)
+            }
+            is MediaSelection.Rejected -> result
+        }
+
+    fun qualities(task: ExportTask, checkCancelled: () -> Boolean): QualityOptions =
+        when (val result = obtain(task, checkCancelled)) {
+            is MediaSelection.Selected -> QualityOptions.Available(listOf(result.qualityId))
+            is MediaSelection.Rejected -> QualityOptions.Rejected(result.code)
+        }
+}
+
+/** Safe to hand to the UI: only tier IDs, never addresses or session data. */
+internal sealed class QualityOptions {
+    data class Available(val ids: List<Int>, val queryFailed: Boolean = false) : QualityOptions()
+    data class Rejected(val code: ExportErrorCode) : QualityOptions()
 }
 
 /**
@@ -25,26 +48,40 @@ internal fun interface DirectMediaSource {
 internal class HostReplyMediaSource(
     private val replies: PlaybackReplySource,
 ) : DirectMediaSource {
-    override fun obtain(task: ExportTask, checkCancelled: () -> Boolean): MediaSelection {
+    override fun obtain(task: ExportTask, checkCancelled: () -> Boolean): MediaSelection =
+        withReply(task, checkCancelled, { DashSelection.select(it) }, { MediaSelection.Rejected(it) })
+
+    override fun obtainExact(task: ExportTask, qualityId: Int, checkCancelled: () -> Boolean): MediaSelection =
+        withReply(task, checkCancelled, { DashSelection.selectExact(it.videos, it.audios, qualityId) }, { MediaSelection.Rejected(it) })
+
+    override fun qualities(task: ExportTask, checkCancelled: () -> Boolean): QualityOptions =
+        withReply(task, checkCancelled, { QualityOptions.Available(DashSelection.qualityIds(it.videos, it.audios)) }, { QualityOptions.Rejected(it) })
+
+    private fun <T> withReply(
+        task: ExportTask,
+        checkCancelled: () -> Boolean,
+        use: (DirectPlaybackReply) -> T,
+        reject: (ExportErrorCode) -> T,
+    ): T {
         if (checkCancelled()) throw MediaCancelledException()
-        if (!task.isValid()) return MediaSelection.Rejected(ExportErrorCode.TASK_INVALID)
+        if (!task.isValid()) return reject(ExportErrorCode.TASK_INVALID)
         if (task.source != ExportSource.DIRECT) {
-            return MediaSelection.Rejected(ExportErrorCode.SOURCE_UNSUPPORTED)
+            return reject(ExportErrorCode.SOURCE_UNSUPPORTED)
         }
         val reply = replies.find(task.aid, task.cid)
-            ?: return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
+            ?: return reject(ExportErrorCode.DIRECT_REPLY_UNAVAILABLE)
         if (reply.aid != task.aid || reply.cid != task.cid) {
             // A reply for another part must never be used, and it is not the same as a
             // missing reply: it is a hard error rather than a reason to consult the
             // public source for this task.
-            return MediaSelection.Rejected(ExportErrorCode.DIRECT_REPLY_MISMATCH)
+            return reject(ExportErrorCode.DIRECT_REPLY_MISMATCH)
         }
         if (!reply.isOrdinaryUgc) {
-            return MediaSelection.Rejected(ExportErrorCode.DIRECT_CONTENT_UNSUPPORTED)
+            return reject(ExportErrorCode.DIRECT_CONTENT_UNSUPPORTED)
         }
         if (reply.drmTechType != 0 || reply.preview) {
-            return MediaSelection.Rejected(ExportErrorCode.DIRECT_RESTRICTED)
+            return reject(ExportErrorCode.DIRECT_RESTRICTED)
         }
-        return DashSelection.select(reply)
+        return use(reply)
     }
 }

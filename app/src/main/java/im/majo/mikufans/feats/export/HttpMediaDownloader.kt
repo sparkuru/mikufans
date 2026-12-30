@@ -1,6 +1,7 @@
 package im.majo.mikufans.feats.export
 
 import okhttp3.OkHttpClient
+import okhttp3.Call
 import okhttp3.Request
 import okhttp3.Response
 import java.io.File
@@ -27,6 +28,9 @@ internal class LocalMediaWriteException : IOException("local media write failed"
  * failure throws [LocalMediaWriteException] instead of a retryable [DownloadOutcome].
  */
 internal interface MediaDownloader {
+    /** Abort any in-flight requests belonging to the current pair of tracks. */
+    fun cancelActive() {}
+
     fun download(
         candidate: MediaCandidate,
         target: File,
@@ -56,6 +60,12 @@ internal class HttpMediaDownloader(
         .followRedirects(false)
         .followSslRedirects(false)
         .build()
+    private val activeCalls = mutableSetOf<Call>()
+
+    override fun cancelActive() {
+        val calls = synchronized(activeCalls) { activeCalls.toList() }
+        calls.forEach { it.cancel() }
+    }
 
     override fun download(
         candidate: MediaCandidate,
@@ -69,6 +79,7 @@ internal class HttpMediaDownloader(
             when (val outcome = attempt(address, target, checkCancelled, onBytes)) {
                 DownloadOutcome.Ok -> return outcome
                 is DownloadOutcome.Failed -> {
+                    if (checkCancelled()) throw MediaCancelledException()
                     lastCode = outcome.code
                     target.delete()
                 }
@@ -83,7 +94,8 @@ internal class HttpMediaDownloader(
         checkCancelled: () -> Boolean,
         onBytes: (downloaded: Long, expected: Long) -> Unit,
     ): DownloadOutcome {
-        val response = open(address) ?: return DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_FAILED)
+        val (response, call) = open(address, checkCancelled)
+            ?: return DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_FAILED)
         try {
             // A cancel during the blocking connect or redirect chain must still stop the
             // job before anything is written.
@@ -98,6 +110,8 @@ internal class HttpMediaDownloader(
             if (expected > 0L && available >= 0L && available < expected + FREE_SPACE_MARGIN) {
                 return DownloadOutcome.Failed(ExportErrorCode.OUTPUT_SPACE_INSUFFICIENT)
             }
+
+            onBytes(0L, if (expected > 0L) expected else 0L)
 
             var written = 0L
             val output = try {
@@ -117,6 +131,7 @@ internal class HttpMediaDownloader(
                         }
                         if (read < 0) break
                         if (read == 0) continue
+                        if (checkCancelled()) throw MediaCancelledException()
                         written += read
                         if (written > maxBytes) {
                             return DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_TOO_LARGE)
@@ -156,26 +171,39 @@ internal class HttpMediaDownloader(
             return DownloadOutcome.Failed(ExportErrorCode.DOWNLOAD_FAILED)
         } finally {
             runCatching { response.close() }
+            synchronized(activeCalls) { activeCalls.remove(call) }
         }
     }
 
     /** Follows at most [MAX_REDIRECTS] hops, each re-validated by the address policy. */
-    private fun open(address: String): Response? {
+    private fun open(address: String, checkCancelled: () -> Boolean): Pair<Response, Call>? {
         var current = MediaAddressPolicy.normalize(address) ?: return null
         repeat(MAX_REDIRECTS + 1) {
+            if (checkCancelled()) throw MediaCancelledException()
             val request = Request.Builder()
                 .url(current)
                 .header("Referer", REFERER)
                 .header("User-Agent", USER_AGENT)
                 .build()
+            val call = client.newCall(request)
+            synchronized(activeCalls) { activeCalls.add(call) }
             val response = try {
-                client.newCall(request).execute()
+                // A sibling may have failed just before this call was registered.
+                if (checkCancelled()) throw MediaCancelledException()
+                call.execute()
+            } catch (cancelled: MediaCancelledException) {
+                synchronized(activeCalls) { activeCalls.remove(call) }
+                call.cancel()
+                throw cancelled
             } catch (ignored: IOException) {
+                synchronized(activeCalls) { activeCalls.remove(call) }
+                if (checkCancelled()) throw MediaCancelledException()
                 return null
             }
-            if (response.code !in REDIRECT_CODES) return response
+            if (response.code !in REDIRECT_CODES) return response to call
             val location = response.header("Location")
             response.close()
+            synchronized(activeCalls) { activeCalls.remove(call) }
             current = MediaAddressPolicy.normalizeRedirect(current, location) ?: return null
         }
         return null

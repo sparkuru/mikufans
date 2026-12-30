@@ -6,6 +6,23 @@ import org.junit.Test
 
 class HostSessionPlayurlSourceTest {
     @Test
+    fun `discovery and exact download query the locked part and requested tier`() {
+        val transports = mutableListOf<FakeTransport>()
+        val source = HostSessionPlayurlSource {
+            FakeTransport(
+                nav = """{"origin_ok":true,"http":200,"code":0,"login":true}""",
+                playurl = PLAYURL_JSON,
+            ).also { transports += it }
+        }
+        assertEquals(QualityOptions.Available(listOf(80, 32)), source.qualities(task()) { false })
+        assertTrue(transports[0].scripts.last().contains("avid=${task().aid}&cid=${task().cid}&qn=127"))
+        assertEquals(80, (source.obtainExact(task(), 80) { false } as MediaSelection.Selected).qualityId)
+        assertTrue(transports[1].scripts.last().contains("avid=${task().aid}&cid=${task().cid}&qn=80"))
+        assertEquals(1, transports[0].closes)
+        assertEquals(1, transports[1].closes)
+    }
+
+    @Test
     fun `an authorized session selects the highest H264 representation for this task`() {
         val transport = FakeTransport(
             nav = """{"origin_ok":true,"http":200,"code":0,"login":true}""",

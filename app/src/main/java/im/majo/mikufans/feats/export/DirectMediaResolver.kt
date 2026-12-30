@@ -41,6 +41,7 @@ internal class DirectMediaResolver(
     private val cacheResolverFactory: ((ExportTask) -> ExportMediaResolver)? = null,
     private val logger: (String, Throwable?) -> Unit = { _, _ -> },
     private val authorized: DirectMediaSource? = null,
+    private val requestedQualityId: Int? = null,
 ) : ExportMediaResolver {
     constructor(
         replies: PlaybackReplySource,
@@ -51,6 +52,7 @@ internal class DirectMediaResolver(
         cacheResolverFactory: ((ExportTask) -> ExportMediaResolver)? = null,
         logger: (String, Throwable?) -> Unit = { _, _ -> },
         authorized: DirectMediaSource? = null,
+        requestedQualityId: Int? = null,
     ) : this(
         HostReplyMediaSource(replies),
         downloader,
@@ -60,6 +62,7 @@ internal class DirectMediaResolver(
         cacheResolverFactory,
         logger,
         authorized,
+        requestedQualityId,
     )
 
     override val unexpectedFailureCode = ExportErrorCode.DOWNLOAD_FAILED
@@ -108,6 +111,27 @@ internal class DirectMediaResolver(
         }
     }
 
+    /** Run off the main thread after the user chose direct download, before SAF. */
+    fun qualities(task: ExportTask, checkCancelled: () -> Boolean): QualityOptions {
+        if (checkCancelled()) throw MediaCancelledException()
+        val preparation = prepare(task)
+        if (preparation is Preparation.Rejected) return QualityOptions.Rejected(preparation.code)
+        val local = primary.qualities(task, checkCancelled)
+        if (local is QualityOptions.Rejected && local.code !in FALLBACK_REASONS) return local
+        val localIds = (local as? QualityOptions.Available)?.ids.orEmpty()
+        val session = authorized ?: return QualityOptions.Available(localIds, queryFailed = true)
+        val remote = session.qualities(task, checkCancelled)
+        if (checkCancelled()) throw MediaCancelledException()
+        return when (remote) {
+            is QualityOptions.Available -> QualityOptions.Available((remote.ids + localIds).distinct().sortedDescending())
+            is QualityOptions.Rejected -> if (remote.code in FALLBACK_REASONS) {
+                QualityOptions.Available(localIds, queryFailed = true)
+            } else {
+                remote
+            }
+        }
+    }
+
     override fun resolve(
         task: ExportTask,
         onProgress: (RemuxProgress) -> Unit,
@@ -118,7 +142,17 @@ internal class DirectMediaResolver(
             return MediaResolution.Failure(preparation.code)
         }
         val ready = preparation as Preparation.Ready
-        val selection = ready.selection
+        val selection = if (requestedQualityId != null && ready.selection != null) {
+            when (val exact = primary.obtainExact(task, requestedQualityId, checkCancelled)) {
+                is MediaSelection.Selected -> exact.takeIf { it.qualityId == requestedQualityId && it.video.id == requestedQualityId }
+                is MediaSelection.Rejected -> {
+                    if (exact.code !in FALLBACK_REASONS) return MediaResolution.Failure(exact.code)
+                    null
+                }
+            }
+        } else {
+            ready.selection
+        }
         var lastFailure: ExportErrorCode? = ready.fallbackReason
         val targetDir = File(tempRoot, task.tempKey() + "-media")
         if (!targetDir.isDirectory && !targetDir.mkdirs() && !targetDir.isDirectory) {
@@ -126,18 +160,19 @@ internal class DirectMediaResolver(
         }
         directory = targetDir
 
+        var attemptedDownload = false
+        fun downloadAttempt(selection: MediaSelection.Selected, origin: MediaOrigin): MediaResolution {
+            if (attemptedDownload) onProgress(RemuxProgress(0, 0, 0, 0, TransferPhase.RETRYING))
+            attemptedDownload = true
+            return download(selection, targetDir, onProgress, checkCancelled, origin)
+        }
+
         if (authorized != null) {
-            when (val authSelection = authorized.obtain(task, checkCancelled)) {
+            when (val authSelection = obtain(authorized, task, checkCancelled)) {
                 is MediaSelection.Selected -> {
                     deleteTracks(targetDir)
                     when (
-                        val authResult = download(
-                            authSelection,
-                            targetDir,
-                            onProgress,
-                            checkCancelled,
-                            MediaOrigin.SESSION,
-                        )
+                        val authResult = downloadAttempt(authSelection, MediaOrigin.SESSION)
                     ) {
                         is MediaResolution.Success -> {
                             logger("direct export host session used", null)
@@ -147,7 +182,7 @@ internal class DirectMediaResolver(
                         is MediaResolution.Failure -> {
                             lastFailure = authResult.code
                             logger("direct export host session failed: ${authResult.code}", null)
-                            if (authResult.code in LOCAL_FAILURES) {
+                            if (authResult.code in LOCAL_DOWNLOAD_FAILURES) {
                                 return MediaResolution.Failure(authResult.code)
                             }
                         }
@@ -167,12 +202,12 @@ internal class DirectMediaResolver(
         }
 
         if (selection != null) {
-            when (val primaryResult = download(selection, targetDir, onProgress, checkCancelled, MediaOrigin.HOST)) {
+            when (val primaryResult = downloadAttempt(selection, MediaOrigin.HOST)) {
                 is MediaResolution.Success -> return primaryResult
                 is MediaResolution.Failure -> {
                     lastFailure = primaryResult.code
                     logger("direct export host source failed: ${primaryResult.code}", null)
-                    if (primaryResult.code in LOCAL_FAILURES) {
+                    if (primaryResult.code in LOCAL_DOWNLOAD_FAILURES) {
                         return MediaResolution.Failure(primaryResult.code)
                     }
                 }
@@ -181,9 +216,11 @@ internal class DirectMediaResolver(
         if (checkCancelled()) throw MediaCancelledException()
 
         if (fallback != null) {
-            val fallbackSelection = when (val obtained = fallback.obtain(task, checkCancelled)) {
+            if (attemptedDownload) onProgress(RemuxProgress(0, 0, 0, 0, TransferPhase.RETRYING))
+            val fallbackSelection = when (val obtained = obtain(fallback, task, checkCancelled)) {
                 is MediaSelection.Selected -> obtained
                 is MediaSelection.Rejected -> {
+                    if (obtained.code in HARD_REJECTIONS) return MediaResolution.Failure(obtained.code)
                     lastFailure = obtained.code
                     logger("direct export public source rejected: ${obtained.code}", null)
                     null
@@ -192,13 +229,7 @@ internal class DirectMediaResolver(
             if (fallbackSelection != null) {
                 deleteTracks(targetDir)
                 when (
-                    val fallbackResult = download(
-                        fallbackSelection,
-                        targetDir,
-                        onProgress,
-                        checkCancelled,
-                        MediaOrigin.PUBLIC,
-                    )
+                    val fallbackResult = downloadAttempt(fallbackSelection, MediaOrigin.PUBLIC)
                 ) {
                     is MediaResolution.Success -> {
                         logger(
@@ -215,7 +246,7 @@ internal class DirectMediaResolver(
                     is MediaResolution.Failure -> {
                         lastFailure = fallbackResult.code
                         logger("direct export public source failed: ${fallbackResult.code}", null)
-                        if (fallbackResult.code in LOCAL_FAILURES) {
+                        if (fallbackResult.code in LOCAL_DOWNLOAD_FAILURES) {
                             return MediaResolution.Failure(fallbackResult.code)
                         }
                     }
@@ -223,6 +254,8 @@ internal class DirectMediaResolver(
             }
         }
         if (checkCancelled()) throw MediaCancelledException()
+
+        if (requestedQualityId != null) return MediaResolution.Failure(ExportErrorCode.QUALITY_UNAVAILABLE)
 
         when (val cacheResult = resolveFromCache(task, onProgress, checkCancelled)) {
             is MediaResolution.Success -> return cacheResult
@@ -242,6 +275,15 @@ internal class DirectMediaResolver(
                 lastFailure ?: ExportErrorCode.DIRECT_REPLY_UNAVAILABLE
             },
         )
+    }
+
+    private fun obtain(source: DirectMediaSource, task: ExportTask, checkCancelled: () -> Boolean): MediaSelection {
+        val quality = requestedQualityId ?: return source.obtain(task, checkCancelled)
+        return when (val result = source.obtainExact(task, quality, checkCancelled)) {
+            is MediaSelection.Selected -> if (result.qualityId == quality && result.video.id == quality) result
+                else MediaSelection.Rejected(ExportErrorCode.QUALITY_UNAVAILABLE)
+            is MediaSelection.Rejected -> result
+        }
     }
 
     /**
@@ -296,37 +338,17 @@ internal class DirectMediaResolver(
         deleteQuietly(videoFile)
         deleteQuietly(audioFile)
 
-        val videoOutcome = try {
-            downloader.download(
-                selection.video,
-                videoFile,
-                checkCancelled,
-            ) { done, expected -> onProgress(RemuxProgress(0, done, expected, 0, TransferPhase.VIDEO)) }
-        } catch (local: LocalMediaWriteException) {
-            logger("direct export video local write failed", null)
-            return MediaResolution.Failure(ExportErrorCode.OUTPUT_WRITE_FAILED)
+        val failure = try {
+            ParallelMediaDownload(downloader).download(selection, videoFile, audioFile, checkCancelled, onProgress)
+        } catch (error: Exception) {
+            deleteTracks(targetDir)
+            throw error
         }
-        if (videoOutcome is DownloadOutcome.Failed) {
-            logger("direct export video download failed: ${videoOutcome.code}", null)
-            return MediaResolution.Failure(videoOutcome.code)
+        if (failure != null) {
+            deleteTracks(targetDir)
+            logger("direct export track download failed: $failure", null)
+            return MediaResolution.Failure(failure)
         }
-        if (videoFile.length() <= 0L) return MediaResolution.Failure(ExportErrorCode.SOURCE_UNREADABLE)
-
-        val audioOutcome = try {
-            downloader.download(
-                selection.audio,
-                audioFile,
-                checkCancelled,
-            ) { done, expected -> onProgress(RemuxProgress(0, done, expected, 0, TransferPhase.AUDIO)) }
-        } catch (local: LocalMediaWriteException) {
-            logger("direct export audio local write failed", null)
-            return MediaResolution.Failure(ExportErrorCode.OUTPUT_WRITE_FAILED)
-        }
-        if (audioOutcome is DownloadOutcome.Failed) {
-            logger("direct export audio download failed: ${audioOutcome.code}", null)
-            return MediaResolution.Failure(audioOutcome.code)
-        }
-        if (audioFile.length() <= 0L) return MediaResolution.Failure(ExportErrorCode.SOURCE_UNREADABLE)
         return MediaResolution.Success(
             video = videoFile,
             audio = audioFile,
@@ -371,15 +393,16 @@ internal class DirectMediaResolver(
             ExportErrorCode.DIRECT_REPLY_UNAVAILABLE,
             ExportErrorCode.TRACK_UNSUPPORTED,
             ExportErrorCode.DIRECT_ADDRESS_UNAVAILABLE,
+            ExportErrorCode.QUALITY_UNAVAILABLE,
         )
 
-        /** Local capacity or write failures must stop instead of switching media source. */
-        val LOCAL_FAILURES = setOf(
-            ExportErrorCode.STORAGE_UNAVAILABLE,
-            ExportErrorCode.TARGET_UNAVAILABLE,
-            ExportErrorCode.OUTPUT_SPACE_INSUFFICIENT,
-            ExportErrorCode.OUTPUT_WRITE_FAILED,
-            ExportErrorCode.DOWNLOAD_TOO_LARGE,
+        val HARD_REJECTIONS = setOf(
+            ExportErrorCode.TASK_INVALID,
+            ExportErrorCode.SOURCE_UNSUPPORTED,
+            ExportErrorCode.DIRECT_REPLY_MISMATCH,
+            ExportErrorCode.DIRECT_CONTENT_UNSUPPORTED,
+            ExportErrorCode.DIRECT_RESTRICTED,
         )
+
     }
 }

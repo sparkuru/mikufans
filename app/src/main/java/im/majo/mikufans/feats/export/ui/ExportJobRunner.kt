@@ -21,6 +21,7 @@ import im.majo.mikufans.feats.export.ExportSession
 import im.majo.mikufans.feats.export.ExportStateWrite
 import im.majo.mikufans.feats.export.ExportTask
 import im.majo.mikufans.feats.export.RemuxProgress
+import im.majo.mikufans.feats.export.TransferPhase
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -76,7 +77,13 @@ internal class ExportJobRunner(
     @Volatile
     private var session: ExportSession? = null
 
-    fun start(activity: Activity?, task: ExportTask, uri: Uri): Boolean {
+    fun start(
+        activity: Activity?,
+        task: ExportTask,
+        uri: Uri,
+        requestedQualityId: Int? = null,
+        onQualityUnavailable: ((Activity?) -> Unit)? = null,
+    ): Boolean {
         if (!ExportJobs.begin()) {
             toast(ExportMessages.BUSY)
             return false
@@ -86,7 +93,7 @@ internal class ExportJobRunner(
         currentBvid = task.bvid
         notification.cancelProgress()
         return try {
-            val runningSession = ExportEngine.createSession(context, logger, sessionSource)
+            val runningSession = ExportEngine.createSession(context, logger, sessionSource, requestedQualityId)
             session = runningSession
             val job = monitor.begin(ExportProgressSnapshot(ExportStage.PREPARING, null, cancellable = true))
             currentJob = job
@@ -111,7 +118,7 @@ internal class ExportJobRunner(
                     releaseWakeLock(wakeLock)
                     session = null
                     val finished = result
-                    mainHandler.post { finish(finished) }
+                    mainHandler.post { finish(finished, onQualityUnavailable) }
                 }
             }, "mikufans-export").start()
             true
@@ -257,11 +264,15 @@ internal class ExportJobRunner(
     private fun requestCancel() {
         cancelRequested.set(true)
         runCatching { session?.cancel() }
+        val stopping = ExportProgressSnapshot(ExportStage.TRANSFERRING, null, false, TransferPhase.CANCELLING)
+        if (monitor.publish(currentJob, stopping) && backgrounded) {
+            notification.showProgress(stopping, currentBvid)
+        }
     }
 
     private fun publishProgress(job: Int, published: AtomicReference<ExportProgressSnapshot?>, progress: RemuxProgress) {
         val total = progress.totalBytes
-        val percent = if (total > 0L) ((progress.bytes.coerceIn(0L, total) * 100L) / total).toInt() else null
+        val percent = if (total > 0L) ((progress.bytes.coerceIn(0L, total).toDouble() / total) * 100).toInt() else null
         val snapshot = ExportProgressSnapshot(ExportStage.TRANSFERRING, percent, true, progress.phase)
         // The backend reports every sample; only a changed stage or percentage is worth posting
         // to the main thread, otherwise a long video queues tens of thousands of runnables.
@@ -270,18 +281,23 @@ internal class ExportJobRunner(
             // The monitor drops this when its job ended or a newer job replaced it, so a
             // late sample cannot reopen a dialog or move the next job backwards. A
             // reattached dialog renders the current snapshot on attach.
-            monitor.publish(job, snapshot)
-            if (backgrounded && job == currentJob) notification.showProgress(snapshot, currentBvid)
+            if (monitor.publish(job, snapshot) && backgrounded) {
+                monitor.current()?.let { notification.showProgress(it, currentBvid) }
+            }
         }
     }
 
-    private fun finish(result: ExportResult) {
+    private fun finish(result: ExportResult, onQualityUnavailable: ((Activity?) -> Unit)?) {
+        val visiblePage = attachments.keys.firstOrNull(::isActivityAlive)
         monitor.finish()
         attachments.clear()
         ExportJobs.end()
         val wasBackgrounded = backgrounded
         backgrounded = false
         val message = ExportMessages.resultMessage(result)
+        if (result is ExportResult.Failure && result.code == ExportErrorCode.QUALITY_UNAVAILABLE) {
+            onQualityUnavailable?.invoke(visiblePage)
+        }
         // A backgrounded job reports through the notification; the toast is the fallback
         // when notifications are unavailable, so the result is never lost.
         if (wasBackgrounded && notification.showResult(message, currentBvid)) return

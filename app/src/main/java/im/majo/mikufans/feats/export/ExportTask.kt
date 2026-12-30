@@ -61,6 +61,9 @@ internal enum class ExportErrorCode {
     /** Host reply, public source and existing cache all failed to supply media. */
     ALL_SOURCES_UNAVAILABLE,
 
+    /** An explicitly chosen tier was unavailable from every permitted source. */
+    QUALITY_UNAVAILABLE,
+
     DOWNLOAD_FAILED,
     DOWNLOAD_TOO_LARGE,
 }

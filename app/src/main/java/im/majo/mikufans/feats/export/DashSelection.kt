@@ -95,6 +95,33 @@ internal object DashSelection {
         return MediaSelection.Selected(video = video, audio = audio, qualityId = video.id)
     }
 
+    /** Only advertise a tier when a validated AVC video and identifiable AAC audio exist. */
+    fun qualityIds(videos: List<DashMedia>, audios: List<DashMedia>): List<Int> {
+        if (aacCandidates(audios).isEmpty()) return emptyList()
+        return candidates(videos, requireH264 = true).map { it.id }.distinct().sortedDescending()
+    }
+
+    /** Unlike the existing automatic preference, an explicit choice never changes tiers. */
+    fun selectExact(videos: List<DashMedia>, audios: List<DashMedia>, qualityId: Int): MediaSelection {
+        val video = candidates(videos, requireH264 = true)
+            .filter { it.id == qualityId }
+            .maxByOrNull { it.bandwidth }
+        val audio = aacCandidates(audios).maxWithOrNull(compareBy({ it.bandwidth }, { it.id }))
+        if (video == null || audio == null) return MediaSelection.Rejected(ExportErrorCode.QUALITY_UNAVAILABLE)
+        return MediaSelection.Selected(video, audio, video.id)
+    }
+
+    private fun aacCandidates(audios: List<DashMedia>): List<MediaCandidate> = candidates(
+        audios.filter { audio ->
+            val codecs = audio.codecs?.trim()?.lowercase(Locale.US)
+            if (!codecs.isNullOrEmpty()) codecs.startsWith("mp4a.") else audio.id in AAC_AUDIO_IDS
+        },
+        requireH264 = false,
+    )
+
+    // The host reply omits the codec string for its ordinary AAC representations.
+    private val AAC_AUDIO_IDS = setOf(30216, 30232, 30280)
+
     private fun candidates(representations: List<DashMedia>, requireH264: Boolean): List<MediaCandidate> =
         representations
             .asSequence()

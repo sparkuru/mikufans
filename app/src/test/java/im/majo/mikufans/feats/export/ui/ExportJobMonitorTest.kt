@@ -1,5 +1,6 @@
 package im.majo.mikufans.feats.export.ui
 
+import im.majo.mikufans.feats.export.TransferPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -132,6 +133,29 @@ class ExportJobMonitorTest {
         monitor.publish(second, halfway)
 
         assertEquals(listOf(initial, halfway), ui.shown)
+    }
+
+    @Test
+    fun `progress does not regress within a phase and a retry can start over`() {
+        val monitor = ExportJobMonitor()
+        val job = monitor.begin(initial)
+        val downloading = halfway.copy(phase = TransferPhase.DOWNLOAD)
+        monitor.publish(job, downloading)
+        monitor.publish(job, downloading.copy(percent = 10))
+        assertEquals(40, monitor.current()?.percent)
+        monitor.publish(job, downloading.copy(percent = null, phase = TransferPhase.RETRYING))
+        monitor.publish(job, downloading.copy(percent = 5))
+        assertEquals(5, monitor.current()?.percent)
+    }
+
+    @Test
+    fun `cancel state rejects queued progress while retaining the current job`() {
+        val monitor = ExportJobMonitor()
+        val job = monitor.begin(initial)
+        val stopping = halfway.copy(percent = null, cancellable = false, phase = TransferPhase.CANCELLING)
+        assertTrue(monitor.publish(job, stopping))
+        assertFalse(monitor.publish(job, halfway))
+        assertEquals(stopping, monitor.current())
     }
 
     @Test

@@ -28,10 +28,17 @@ internal object ExportMessages {
     const val PART_PICKER_TITLE = "选择要导出的分 P"
     const val CANCEL = "取消"
     const val CONFIRM = "确定"
+    const val QUALITY_AUTO = "自动选择最高可用画质"
+    const val QUALITY_LOADING = "正在查询可用画质…"
+    const val QUALITY_RETRY = "重试查询"
+    const val QUALITY_QUERY_FAILED = "画质查询暂不可用，可重试或使用自动选择。"
+    const val QUALITY_EMPTY = "没有可手动选择的 H.264 / AAC 画质，可使用自动选择。"
+    const val QUALITY_RESELECT = "重新选择画质"
 
     const val BUSY = "当前已有导出任务，请等待完成"
     const val LAST_UNFINISHED = "上次任务未完成，可重试"
     const val IDENTITY_UNAVAILABLE = "无法识别当前视频"
+    const val PART_IDENTITY_UNAVAILABLE = "无法确认当前分 P，请先播放该分 P 再试。"
     const val TASK_INVALID = "导出失败：任务信息无效。"
     const val PICKER_FAILED = "无法打开系统文件选择器，请重试。"
     const val PICKER_INVALID = "所选文件不可用，请重新选择。"
@@ -57,6 +64,12 @@ internal object ExportMessages {
             TransferPhase.VIDEO -> "正在下载视频轨道"
             TransferPhase.AUDIO -> "正在下载音频轨道"
             TransferPhase.OUTPUT -> "正在导出"
+            TransferPhase.DOWNLOAD -> "正在下载音视频"
+            TransferPhase.RETRYING -> "正在切换下载来源"
+            TransferPhase.MERGING -> "正在合并音视频"
+            TransferPhase.RETRYING_OUTPUT -> "正在准备备用保存方式"
+            TransferPhase.SAVING -> "正在保存视频"
+            TransferPhase.CANCELLING -> "正在取消"
         }
         return if (percent == null) "$label…" else "$label… ${percent.coerceIn(0, 100)}%"
     }
@@ -124,6 +137,7 @@ internal object ExportMessages {
         ExportErrorCode.PUBLIC_SOURCE_UNAVAILABLE -> "导出失败：无法获取视频源，请稍后重试。"
         ExportErrorCode.PUBLIC_SOURCE_REJECTED -> "导出失败：视频源拒绝了请求。"
         ExportErrorCode.ALL_SOURCES_UNAVAILABLE -> "导出失败：没有可用的视频源；可先在哔哩哔哩缓存该分 P 后再重试。"
+        ExportErrorCode.QUALITY_UNAVAILABLE -> "导出失败：所选画质暂不可用，请重新选择画质。系统可能已创建空文件，请自行检查。"
         ExportErrorCode.DOWNLOAD_FAILED -> "导出失败：下载视频时出错。"
         ExportErrorCode.DOWNLOAD_TOO_LARGE -> "导出失败：下载内容超出大小限制。"
     }

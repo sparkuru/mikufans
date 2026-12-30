@@ -170,6 +170,7 @@ internal class ExportSession(
             return finishFailure(resolver.unexpectedFailureCode)
         }
         if (resolution is MediaResolution.Failure) {
+            if (cancelled.get()) return finishCancelled(outputMayBePartial = false, tempFileLeftover = false)
             return finishFailure(resolution.code)
         }
         val source = resolution as MediaResolution.Success

@@ -107,10 +107,10 @@ internal object AuthorizedPlayurl {
      * refused, the exact endpoint URL is checked, and preview/DRM markers are decided
      * before DASH packing so malformed tracks cannot turn a restriction into a fallback.
      */
-    fun playurlScript(aid: Long, cid: Long): String {
-        require(aid > 0L && cid > 0L)
+    fun playurlScript(aid: Long, cid: Long, qualityId: Int? = null): String {
+        require(aid > 0L && cid > 0L && (qualityId == null || qualityId > 0))
         val url = PLAYURL_PATH + "?avid=" + aid + "&cid=" + cid +
-            "&qn=" + QUALITY + "&fnval=" + DASH_FLAG + "&fourk=" + FOUR_K
+            "&qn=" + (qualityId?.toString() ?: QUALITY) + "&fnval=" + DASH_FLAG + "&fourk=" + FOUR_K
         return "(async function(){try{" +
             "if(location.origin!=='" + OFFICIAL_LOCATION_ORIGIN + "'){" +
             RESULT_GLOBAL + "=JSON.stringify({origin_ok:false,http:-1,code:null});return;}" +
@@ -132,6 +132,7 @@ internal object AuthorizedPlayurl {
             "function pack(list){return (Array.isArray(list)?list:[]).slice(0," +
             DashJson.MAX_REPRESENTATIONS + ").map(function(t){return t&&typeof t==='object'?{" +
             "id:t.id||0,codecid:t.codecid||0,bandwidth:t.bandwidth||0," +
+            "codecs:typeof t.codecs==='string'?t.codecs.slice(0,128):''," +
             "baseUrl:t.baseUrl||'',backupUrl:Array.isArray(t.backupUrl)?" +
             "t.backupUrl.slice(0," + MediaAddressPolicy.MAX_ADDRESSES + "):[]" +
             "}:null;});}" +

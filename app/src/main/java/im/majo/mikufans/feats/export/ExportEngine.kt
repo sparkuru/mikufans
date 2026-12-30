@@ -24,6 +24,7 @@ internal object ExportEngine {
         context: Context,
         logger: (String, Throwable?) -> Unit = { _, _ -> },
         sessionSourceFactory: (() -> DirectMediaSource?)? = null,
+        requestedQualityId: Int? = null,
     ): ExportSession {
         val appContext = context.applicationContext ?: context
         val tempRoot = File(appContext.cacheDir, TEMP_DIRECTORY)
@@ -32,7 +33,7 @@ internal object ExportEngine {
             resolverFactory = { task ->
                 when (task.source) {
                     ExportSource.CACHE -> cacheResolver(appContext)
-                    ExportSource.DIRECT -> directResolver(appContext, logger, sessionSourceFactory)
+                    ExportSource.DIRECT -> directResolver(appContext, logger, sessionSourceFactory, requestedQualityId)
                 }
             },
             store = store,
@@ -55,6 +56,7 @@ internal object ExportEngine {
         context: Context,
         logger: (String, Throwable?) -> Unit = { _, _ -> },
         sessionSourceFactory: (() -> DirectMediaSource?)? = null,
+        requestedQualityId: Int? = null,
     ): DirectMediaResolver {
         val appContext = context.applicationContext ?: context
         val tempRoot = File(appContext.cacheDir, TEMP_DIRECTORY)
@@ -77,8 +79,18 @@ internal object ExportEngine {
             // Assembled only for an enabled direct-download job; the WebView is created
             // per task when the job resolves media, never during pre-flight or cache export.
             authorized = sessionSourceFactory?.invoke(),
+            requestedQualityId = requestedQualityId,
         )
     }
+
+    /** Metadata only; the source owns its bounded, cancellable host session. */
+    fun queryQualities(
+        context: Context,
+        task: ExportTask,
+        sessionSourceFactory: () -> DirectMediaSource?,
+        checkCancelled: () -> Boolean,
+        logger: (String, Throwable?) -> Unit = { _, _ -> },
+    ): QualityOptions = directResolver(context, logger, sessionSourceFactory).qualities(task, checkCancelled)
 
     private fun cacheResolver(appContext: Context): CacheMediaResolver = CacheMediaResolver(
         source = AndroidCacheEntrySource(appContext),

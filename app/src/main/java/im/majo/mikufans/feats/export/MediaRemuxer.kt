@@ -10,7 +10,9 @@ internal data class RemuxRequest(
     val audio: File,
 )
 
-internal enum class TransferPhase { VIDEO, AUDIO, OUTPUT }
+internal enum class TransferPhase {
+    VIDEO, AUDIO, OUTPUT, DOWNLOAD, RETRYING, MERGING, RETRYING_OUTPUT, SAVING, CANCELLING,
+}
 
 internal data class RemuxProgress(
     val samples: Long,
@@ -133,13 +135,14 @@ internal class MediaRemuxer(
         }
 
         try {
+            onProgress(RemuxProgress(0, 0, 0, 0, TransferPhase.MERGING))
             val written = backend.remux(
                 request = request,
                 output = output,
                 totalBytes = totalBytes,
                 maxOutputBytes = maxOutputBytes,
                 checkCancelled = checkCancelled,
-                onProgress = onProgress,
+                onProgress = { onProgress(it.copy(phase = TransferPhase.MERGING)) },
             )
             if (written <= 0L) {
                 return RemuxResult.Failure(ExportErrorCode.REMUX_FAILED, outputMayBePartial = true)
@@ -147,9 +150,11 @@ internal class MediaRemuxer(
             if (written > maxOutputBytes) {
                 return RemuxResult.Failure(ExportErrorCode.OUTPUT_TOO_LARGE, outputMayBePartial = true)
             }
+            onProgress(RemuxProgress(0, 0, 0, 0, TransferPhase.SAVING))
             return RemuxResult.Success(written, usedTempFile = false)
         } catch (ignored: MuxerRejectedException) {
             // The document descriptor is not accepted; retry through a private file.
+            onProgress(RemuxProgress(0, 0, 0, 0, TransferPhase.RETRYING_OUTPUT))
         } catch (ignored: RemuxCancelledException) {
             return RemuxResult.Cancelled(usedTempFile = false, outputMayBePartial = true)
         } catch (failure: RemuxFailureException) {
@@ -188,6 +193,7 @@ internal class MediaRemuxer(
 
         var outcome: RemuxResult
         try {
+            onProgress(RemuxProgress(0, 0, 0, 0, TransferPhase.MERGING))
             val written = FileOutputStream(tempFile).use { stream ->
                 backend.remux(
                     request = request,
@@ -195,20 +201,21 @@ internal class MediaRemuxer(
                     totalBytes = totalBytes,
                     maxOutputBytes = maxOutputBytes,
                     checkCancelled = checkCancelled,
-                    onProgress = onProgress,
+                    onProgress = { onProgress(it.copy(phase = TransferPhase.MERGING)) },
                 )
             }
             outcome = if (written <= 0L) {
                 RemuxResult.Failure(ExportErrorCode.REMUX_FAILED, outputMayBePartial = false)
             } else {
+                val copyBytes = tempFile.length().takeIf { it > 0L } ?: written
+                onProgress(RemuxProgress(0, 0, copyBytes, 0, TransferPhase.SAVING))
                 val copied = backend.copy(
                     source = tempFile,
                     output = output,
                     maxOutputBytes = maxOutputBytes,
                     checkCancelled = checkCancelled,
                     onProgress = { copiedBytes ->
-                        // The copy is a separate phase, so its byte count starts over.
-                        onProgress(RemuxProgress(0L, copiedBytes, totalBytes, 0L))
+                        onProgress(RemuxProgress(0L, copiedBytes, copyBytes, 0L, TransferPhase.SAVING))
                     },
                 )
                 if (copied <= 0L) {

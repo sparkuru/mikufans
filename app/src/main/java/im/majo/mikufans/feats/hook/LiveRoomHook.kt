@@ -20,6 +20,8 @@ class LiveRoomHook(env: RoamingEnv) : BaseRoamingHook(env) {
         }
         if (prefs.getBoolean(ModuleSettings.KEY_BLOCK_LIVE_POPUPS_ENABLED, false)) {
             runCatching { blockCards() }.onFailure { log("Live cards unavailable", it) }
+            runCatching { blockAutomaticReservation() }.onFailure { log("Live reservation popup unavailable", it) }
+            runCatching { blockUserResearch() }.onFailure { log("Live survey popup unavailable", it) }
         }
         if (prefs.getBoolean(ModuleSettings.KEY_BLOCK_LIVE_CART_ENABLED, false)) {
             runCatching { blockShopping() }.onFailure { log("Live shopping unavailable", it) }
@@ -45,6 +47,70 @@ class LiveRoomHook(env: RoamingEnv) : BaseRoamingHook(env) {
             }
         }
         log("Live cards installed")
+    }
+
+    private fun blockAutomaticReservation() {
+        val viewModel = "com.bilibili.bililive.room.biz.reverse.viewmodel.LiveRoomReverseViewModel"
+        val response = classLoader.loadClass("$viewModel\$getReserveInfo\$1")
+        val reportType = classLoader.loadClass("$viewModel\$ReportType")
+        val info = classLoader.loadClass("com.bilibili.bililive.room.biz.reverse.bean.LiveRoomReserveInfo")
+        val onSuccess = response.getDeclaredMethod("n", info)
+        val report = response.getDeclaredField("c").apply { isAccessible = true }
+        val manual = response.getDeclaredField("d").apply { isAccessible = true }
+        val showDetail = info.getDeclaredField("showReserveDetail").apply { isAccessible = true }
+        check(onSuccess.returnType == Void.TYPE && report.type == reportType && reportType.isEnum)
+        check(manual.type == Boolean::class.javaPrimitiveType && showDetail.type == Boolean::class.javaPrimitiveType)
+
+        // The same event reaches both the vertical entrance and landscape widget. The
+        // callback carries the request's own origin even when responses arrive out of order.
+        env.hookBefore(onSuccess) { param ->
+            runCatching {
+                val callback = param.thisObject ?: return@runCatching false
+                val data = param.args.firstOrNull() ?: return@runCatching false
+                isAutomaticReservationPopup(
+                    report.get(callback) as? Enum<*>,
+                    manual.getBoolean(callback),
+                    showDetail.getBoolean(data),
+                )
+            }.onSuccess { suppress ->
+                if (suppress) {
+                    param.result = null
+                    log("Live automatic reservation event suppressed")
+                }
+            }.onFailure { log("Live reservation event unchanged", it) }
+        }
+        log("Live reservation popup filter installed")
+    }
+
+    private fun blockUserResearch() {
+        val callback = classLoader.loadClass(
+            "com.bilibili.bililive.room.ui.matchcard.LiveRoomMatchCardViewModel\$addUserResearchCallback\$1",
+        )
+        val data = classLoader.loadClass(
+            "com.bilibili.bililive.videoliveplayer.net.beans.gateway.userinfo.LiveRoomUserResearch",
+        )
+        val card = classLoader.loadClass(
+            "com.bilibili.bililive.videoliveplayer.net.beans.gateway.roominfo.LiveRoomUserResearchCardInfo",
+        )
+        val enqueue = callback.getDeclaredMethod("invoke", data)
+        val show = data.getDeclaredField("show").apply { isAccessible = true }
+        val cardInfo = data.getDeclaredField("qoeInfo").apply { isAccessible = true }
+        check(enqueue.returnType == Void.TYPE && show.type == java.lang.Boolean::class.java && cardInfo.type == card)
+
+        // Keep the service dispatch and other observers intact; this callback only
+        // schedules the survey card, before it enters the shared match-card queue.
+        env.hookBefore(enqueue) { param ->
+            runCatching {
+                val research = param.args.firstOrNull() ?: return@runCatching false
+                show.get(research) == true && cardInfo.get(research) != null
+            }.onSuccess { suppress ->
+                if (suppress) {
+                    param.result = null
+                    log("Live survey event suppressed")
+                }
+            }.onFailure { log("Live survey event unchanged", it) }
+        }
+        log("Live survey popup filter installed")
     }
 
     private fun blockShopping() {
@@ -90,5 +156,13 @@ class LiveRoomHook(env: RoamingEnv) : BaseRoamingHook(env) {
         }
         handlers.forEach { method -> env.hookBefore(method) { it.result = false } }
         log("LiveSwipe installed, methods=${handlers.size}")
+    }
+}
+
+internal fun isAutomaticReservationPopup(reportType: Enum<*>?, manual: Boolean, showDetail: Boolean): Boolean {
+    if (manual || !showDetail) return false
+    return when (reportType?.name) {
+        "WATCH_TIME_REACH", "ATTENTION_ANCHOR", "JOIN_ROOM", "BROADCAST" -> true
+        else -> false
     }
 }

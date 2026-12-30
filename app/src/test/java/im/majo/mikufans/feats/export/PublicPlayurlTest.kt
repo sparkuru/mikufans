@@ -6,6 +6,18 @@ import org.junit.Test
 
 class PublicPlayurlTest {
     @Test
+    fun `restricted public answer cannot fall through to a manual track selection`() {
+        assertEquals(
+            MediaSelection.Rejected(ExportErrorCode.DIRECT_RESTRICTED),
+            PublicPlayurl.select("""{"code":0,"data":{"is_preview":true,"dash":{}}}""", 80),
+        )
+        assertEquals(
+            MediaSelection.Rejected(ExportErrorCode.DIRECT_RESTRICTED),
+            PublicPlayurl.select("""{"code":0,"data":{"drm_tech_type":1}}""", 80),
+        )
+    }
+
+    @Test
     fun `the highest bandwidth H264 video and highest bandwidth audio are selected`() {
         val selected = select(
             """

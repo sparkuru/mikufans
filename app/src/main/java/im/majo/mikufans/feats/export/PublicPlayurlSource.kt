@@ -22,6 +22,9 @@ internal sealed class PublicPlayurlResponse {
  */
 internal fun interface PublicPlayurlFetcher {
     fun fetch(aid: Long, cid: Long, checkCancelled: () -> Boolean): PublicPlayurlResponse
+
+    fun fetchExact(aid: Long, cid: Long, qualityId: Int, checkCancelled: () -> Boolean): PublicPlayurlResponse =
+        fetch(aid, cid, checkCancelled)
 }
 
 internal class OkHttpPublicPlayurlFetcher(
@@ -33,7 +36,13 @@ internal class OkHttpPublicPlayurlFetcher(
         .followSslRedirects(false)
         .build()
 
-    override fun fetch(aid: Long, cid: Long, checkCancelled: () -> Boolean): PublicPlayurlResponse {
+    override fun fetch(aid: Long, cid: Long, checkCancelled: () -> Boolean): PublicPlayurlResponse =
+        fetchWithQuality(aid, cid, QUALITY, checkCancelled)
+
+    override fun fetchExact(aid: Long, cid: Long, qualityId: Int, checkCancelled: () -> Boolean): PublicPlayurlResponse =
+        fetchWithQuality(aid, cid, qualityId.toString(), checkCancelled)
+
+    private fun fetchWithQuality(aid: Long, cid: Long, quality: String, checkCancelled: () -> Boolean): PublicPlayurlResponse {
         if (aid <= 0L || cid <= 0L) return PublicPlayurlResponse.Failed(ExportErrorCode.TASK_INVALID)
         if (checkCancelled()) throw MediaCancelledException()
 
@@ -45,7 +54,7 @@ internal class OkHttpPublicPlayurlFetcher(
             .addPathSegment("playurl")
             .addQueryParameter("avid", aid.toString())
             .addQueryParameter("cid", cid.toString())
-            .addQueryParameter("qn", QUALITY)
+            .addQueryParameter("qn", quality)
             .addQueryParameter("fnval", DASH_FLAG)
             .addQueryParameter("fourk", FOUR_K)
             .build()
@@ -126,6 +135,17 @@ internal class PublicPlayurlMediaSource(
         }
         return when (val response = fetcher.fetch(task.aid, task.cid, checkCancelled)) {
             is PublicPlayurlResponse.Body -> PublicPlayurl.select(response.json)
+            is PublicPlayurlResponse.Failed -> MediaSelection.Rejected(response.code)
+        }
+    }
+
+    override fun obtainExact(task: ExportTask, qualityId: Int, checkCancelled: () -> Boolean): MediaSelection {
+        if (checkCancelled()) throw MediaCancelledException()
+        if (task.aid <= 0L || task.cid <= 0L || qualityId <= 0) {
+            return MediaSelection.Rejected(ExportErrorCode.TASK_INVALID)
+        }
+        return when (val response = fetcher.fetchExact(task.aid, task.cid, qualityId, checkCancelled)) {
+            is PublicPlayurlResponse.Body -> PublicPlayurl.select(response.json, qualityId)
             is PublicPlayurlResponse.Failed -> MediaSelection.Rejected(response.code)
         }
     }

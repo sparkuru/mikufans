@@ -6,6 +6,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Covers the host-session source's priority, cleanup and hard-rejection boundaries. */
 class DirectMediaResolverSessionTest {
@@ -44,7 +45,7 @@ class DirectMediaResolverSessionTest {
         assertEquals(MediaOrigin.SESSION, success.origin)
         assertEquals(1, authorized.obtained)
         assertEquals(0, fallback.obtained)
-        assertEquals(listOf("video", "audio"), downloader.requests.map { it.first })
+        assertEquals(listOf("audio", "video"), downloader.requests.map { it.first }.sorted())
         assertEquals(
             "导出完成：1080P（H.264，宿主会话）。",
             im.majo.mikufans.feats.export.ui.ExportMessages.resultMessage(
@@ -77,8 +78,8 @@ class DirectMediaResolverSessionTest {
         assertEquals(32, success.qualityId)
         assertEquals(MediaOrigin.HOST, success.origin)
         assertEquals(0, fallback.obtained)
-        assertEquals(listOf("video", "audio"), downloader.requests.map { it.first })
-        assertEquals("https://a.bilivideo.com/video.m4s", downloader.requests.first().second)
+        assertEquals(listOf("audio", "video"), downloader.requests.map { it.first }.sorted())
+        assertEquals("https://a.bilivideo.com/video.m4s", downloader.requests.single { it.first == "video" }.second)
         resolver.release()
     }
 
@@ -103,14 +104,9 @@ class DirectMediaResolverSessionTest {
         assertEquals(16, success.qualityId)
         assertEquals(MediaOrigin.PUBLIC, success.origin)
         assertEquals(1, fallback.obtained)
-        assertEquals(
-            listOf(
-                "video" to "https://a.bilivideo.com/session-video.m4s",
-                "video" to "https://a.bilivideo.com/public-video.m4s",
-                "audio" to "https://a.bilivideo.com/public-audio.m4s",
-            ),
-            downloader.requests,
-        )
+        assertTrue(downloader.requests.contains("video" to "https://a.bilivideo.com/session-video.m4s"))
+        assertTrue(downloader.requests.contains("video" to "https://a.bilivideo.com/public-video.m4s"))
+        assertTrue(downloader.requests.contains("audio" to "https://a.bilivideo.com/public-audio.m4s"))
         resolver.release()
     }
 
@@ -136,7 +132,8 @@ class DirectMediaResolverSessionTest {
             resolver.resolve(task()),
         )
         assertEquals(0, fallback.obtained)
-        assertEquals(1, downloader.requests.size)
+        assertTrue(downloader.requests.any { it.first == "video" })
+        assertTrue(downloader.requests.size in 1..2)
         assertTrue(resolver.release())
     }
 
@@ -372,7 +369,7 @@ class DirectMediaResolverSessionTest {
         private val failOnVideoAddress: String? = null,
         private val failure: ExportErrorCode = ExportErrorCode.DOWNLOAD_FAILED,
     ) : MediaDownloader {
-        val requests = mutableListOf<Pair<String, String>>()
+        val requests = CopyOnWriteArrayList<Pair<String, String>>()
 
         override fun download(
             candidate: MediaCandidate,

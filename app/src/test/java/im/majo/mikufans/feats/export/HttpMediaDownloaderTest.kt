@@ -10,6 +10,9 @@ import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import okio.BufferedSource
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,6 +23,10 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Exercises the download boundary that the resolver relies on: address policy on every
@@ -129,6 +136,61 @@ class HttpMediaDownloaderTest {
         }.exceptionOrNull()
 
         assertTrue("expected a cancel, got $thrown", thrown is MediaCancelledException)
+    }
+
+    @Test(timeout = 5000)
+    fun `cancellation aborts a blocked connection`() {
+        val entered = CountDownLatch(1)
+        val server = Interceptor { chain ->
+            entered.countDown()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (!chain.call().isCanceled() && System.nanoTime() < deadline) Thread.yield()
+            if (!chain.call().isCanceled()) throw AssertionError("connection was not cancelled")
+            throw IOException("cancelled")
+        }
+        assertAbortsBlockedCall(server, entered)
+    }
+
+    @Test(timeout = 5000)
+    fun `cancellation aborts a blocked body read`() {
+        val entered = CountDownLatch(1)
+        val server = Interceptor { chain ->
+            val body = object : ResponseBody() {
+                private val stream = object : Source {
+                    override fun read(sink: Buffer, byteCount: Long): Long {
+                        entered.countDown()
+                        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+                        while (!chain.call().isCanceled() && System.nanoTime() < deadline) Thread.yield()
+                        if (!chain.call().isCanceled()) throw AssertionError("read was not cancelled")
+                        throw IOException("cancelled")
+                    }
+                    override fun timeout() = Timeout.NONE
+                    override fun close() = Unit
+                }.buffer()
+                override fun contentType() = MEDIA_TYPE
+                override fun contentLength() = -1L
+                override fun source(): BufferedSource = stream
+            }
+            build(chain.request().url.toString(), 200, body)
+        }
+        assertAbortsBlockedCall(server, entered)
+    }
+
+    private fun assertAbortsBlockedCall(server: Interceptor, entered: CountDownLatch) {
+        val cancelled = AtomicBoolean(false)
+        val outcome = AtomicReference<Throwable?>()
+        val downloader = downloader(server)
+        val thread = Thread {
+            try { downloader.fetch(candidate(VIDEO), target(), cancelled::get) }
+            catch (error: Throwable) { outcome.set(error) }
+        }
+        thread.start()
+        assertTrue(entered.await(2, TimeUnit.SECONDS))
+        cancelled.set(true)
+        downloader.cancelActive()
+        thread.join(2000)
+        assertFalse(thread.isAlive)
+        assertTrue("expected cancellation, got ${outcome.get()}", outcome.get() is MediaCancelledException)
     }
 
     @Test

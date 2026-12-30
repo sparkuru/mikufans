@@ -15,7 +15,16 @@ internal data class ExportIdentity(
     val title: String,
     /** UP nickname for the suggested file name; empty when it cannot be verified. */
     val ownerName: String = "",
-)
+    /** The archive alone can describe P1 even when a different part is playing. */
+    val currentPartVerified: Boolean = false,
+) {
+    fun withCurrentPart(part: Pair<Long, Long>?): ExportIdentity =
+        if (part != null && part.first == aid && part.second > 0L) {
+            copy(cid = part.second, currentPartVerified = true)
+        } else {
+            copy(currentPartVerified = false)
+        }
+}
 
 /**
  * Reads the current video identity from the host archive repository.

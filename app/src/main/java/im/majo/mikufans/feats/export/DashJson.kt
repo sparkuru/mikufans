@@ -38,6 +38,7 @@ internal object DashJson {
                 bandwidth = item["bandwidth"].longValue() ?: 0L,
                 baseUrl = baseUrl,
                 backupUrls = backupUrls,
+                codecs = (item["codecs"] as? String)?.take(128),
             )
         }
         return result

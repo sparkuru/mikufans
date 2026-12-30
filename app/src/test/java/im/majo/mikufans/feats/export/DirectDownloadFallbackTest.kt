@@ -13,6 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Crosses the real fetcher and downloader boundaries with a fake HTTP layer: the host
@@ -25,14 +26,14 @@ class DirectDownloadFallbackTest {
 
     @Test
     fun `a host 403 falls back to the public source and completes`() {
-        var mediaCalls = 0
+        val mediaCalls = CopyOnWriteArrayList<String>()
         val server = Interceptor { chain ->
             val request = chain.request()
             if (request.url.host == "api.bilibili.com") {
                 response(request, 200, PLAYURL_JSON.toResponseBody(JSON_TYPE))
             } else {
-                mediaCalls++
-                if (mediaCalls == 1) {
+                mediaCalls += request.url.encodedPath
+                if (request.url.encodedPath == "/video.m4s") {
                     response(request, 403, ByteArray(0).toResponseBody(MEDIA_TYPE))
                 } else {
                     response(request, 200, ByteArray(512) { 7 }.toResponseBody(MEDIA_TYPE))
@@ -57,7 +58,9 @@ class DirectDownloadFallbackTest {
         // source's 16 representation, so that is what the result must report.
         assertEquals(16, success.qualityId)
         assertEquals(DashSelection.H264_CODEC_ID, success.codecId)
-        assertEquals(3, mediaCalls)
+        assertTrue(mediaCalls.contains("/video.m4s"))
+        assertTrue(mediaCalls.contains("/public-video.m4s"))
+        assertTrue(mediaCalls.contains("/public-audio.m4s"))
         resolver.release()
     }
 

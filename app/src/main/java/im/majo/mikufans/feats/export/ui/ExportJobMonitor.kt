@@ -87,11 +87,20 @@ internal class ExportJobMonitor {
      * Updates from an earlier job, and any update after [finish], are ignored so a stale
      * post cannot reopen a dialog or move a newer job backwards.
      */
-    fun publish(job: Int, next: ExportProgressSnapshot) {
-        if (snapshot == null || job != this.job) return
-        snapshot = next
-        views.forEach { view -> view.update(next) }
+    fun publish(job: Int, next: ExportProgressSnapshot): Boolean {
+        val previous = snapshot ?: return false
+        if (job != this.job || previous.phase == TransferPhase.CANCELLING) return false
+        val current = if (previous.phase == next.phase && previous.percent != null && next.percent != null) {
+            next.copy(percent = maxOf(previous.percent, next.percent))
+        } else {
+            next
+        }
+        snapshot = current
+        views.forEach { view -> view.update(current) }
+        return true
     }
+
+    fun current(): ExportProgressSnapshot? = snapshot
 
     /** Ends the job and closes every attached dialog. Safe with no attached dialog. */
     fun finish() {
