@@ -675,3 +675,25 @@ xagapro 国际版 3.20.4 三处正文复制、失败回退、模块进程退出�
 ### Next Steps
 
 - 保留通知、完整缓存及调查关闭对照缺口。取消可能留下目标文件，画质档位与编码尺寸可能不同。
+
+
+## Session 22: Hook 健康与诊断
+<!-- trellis-session: v=2 fp=f8fb92878122c204 -->
+
+**Date**: 2026-12-30
+**Task**: Hook 健康与诊断
+**Branch**: `magical-mirai`
+
+### Summary
+
+三进程独立保存与手动刷新，脱敏导出和清空。Android 15 验证 Binder 通道、离线历史及清空后新回调。JVM 406 项通过，Lint 0 错误、29 警告。用户已确认验收范围。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7faac57` | feat: track per-process hook health and export sanitized diagnostics |
+
+### Status
+
+[OK] **Completed**
