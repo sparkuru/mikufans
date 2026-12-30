@@ -1,0 +1,9 @@
+{"file": ".trellis/spec/trellis-plus/index.md", "reason": "Android 15 回归适用规范 index"}
+{"file": ".trellis/spec/trellis-plus/development-principles.md", "reason": "Android 15 回归适用规范 development-principles"}
+{"file": ".trellis/spec/trellis-plus/android-conventions.md", "reason": "Android 15 回归适用规范 android-conventions"}
+{"file": ".trellis/spec/trellis-plus/hook-health.md", "reason": "Android 15 回归适用规范 hook-health"}
+{"file": ".trellis/spec/trellis-plus/development.md", "reason": "Android 15 回归适用规范 development"}
+{"file": ".trellis/spec/trellis-plus/ui-validation.md", "reason": "Android 15 回归适用规范 ui-validation"}
+{"file": ".trellis/spec/trellis-plus/review-and-archive.md", "reason": "Android 15 回归适用规范 review-and-archive"}
+{"file": ".trellis/tasks/archive/2026-12/12-30-android15-hook-regression/design.md", "reason": "场景和观测边界"}
+{"file": ".trellis/tasks/archive/2026-12/12-30-hook-health-diagnostics/verification.md", "reason": "既有 APK 与三进程验收基线"}

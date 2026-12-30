@@ -36,6 +36,7 @@
 
 | Work | State | Readiness and evidence |
 | --- | --- | --- |
+| [Android 15 回归](tasks/archive/2026-12/12-30-android15-hook-regression/verification.md) | archived · 基线 `7faac57` | 7 项场景通过，发现 5 项未注册和 1 项统计盲区。CommentPicture、TeenagersMode、AccessKey 注册统计待核实。 |
 | [Hook 健康与诊断](tasks/archive/2026-12/12-30-hook-health-diagnostics/prd.md) | archived · `7faac57` | JVM 406 项通过，Android 15 验证三个进程刷新、离线历史、导出和清空。新增连接接收器警告及未测范围见[验收记录](tasks/archive/2026-12/12-30-hook-health-diagnostics/verification.md)。 |
 | [下载增强与直播净化](tasks/archive/2026-12/12-29-download-live-enhancements/prd.md) | archived · `1f8428b` | 导出 JVM 261 项、直播预约 2 项通过。Android 15 完整解码两份样本，验证并行取消、后台返回、预约开关和调查事件。通知权限关闭，无现成缓存，取消可能留下目标文件，档位与实际尺寸可能不同。见[验收记录](tasks/archive/2026-12/12-29-download-live-enhancements/verification.md)。 |
 | README backlog · 2026-12-16 | verified within documented scope; archived | [17 项进度与证据](tasks/archive/2026-12/12-16-readme-backlog/prd.md)。已归档，未验证消息实际送达。 |
