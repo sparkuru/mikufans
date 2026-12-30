@@ -645,3 +645,33 @@ xagapro 国际版 3.20.4 三处正文复制、失败回退、模块进程退出�
 ### Next Steps
 
 - 多 P、下载中取消、登录失效、已有缓存完整导出及深色、横屏和大字号未在本轮实机复测。
+
+
+## Session 21: 下载画质选择、并行传输和直播弹窗净化
+<!-- trellis-session: v=2 fp=588625c019f2ecf6 -->
+
+**Date**: 2026-12-30
+**Task**: 下载画质选择、并行传输和直播弹窗净化
+**Branch**: `magical-mirai`
+
+### Summary
+
+三项功能均已在国际版 3.20.4 实施，用户同意按记录范围归档。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `1f8428b` | feat: select video quality, download tracks in parallel and filter live popups |
+
+### Testing
+
+- [OK] 导出 JVM 261/261、直播预约 2/2，构建通过，Lint 0 错误、28 警告。Android 15 两份视频完整解码，验证取消、后台返回、直播预约和调查事件。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 保留通知、完整缓存及调查关闭对照缺口。取消可能留下目标文件，画质档位与编码尺寸可能不同。
