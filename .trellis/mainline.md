@@ -19,7 +19,7 @@
 - mode: guided
 - serial authorization: current session only, Android 15 xagapro first. Ask before sending messages or other sensitive actions.
 - next priority: the two P0 tasks ([统一复制](tasks/archive/2026-12/12-17-unified-copy/prd.md), [设置冷启动](tasks/archive/2026-12/12-17-settings-cold-start/prd.md)) are archived after human-optional final review; the user confirmed the migration plan and authorized archiving. 19 tasks are archived within their original scope, with P2 gaps retained. The batch-repost task is archived; its real message sending remains unverified.
-- last milestone: [下载画质选择、双轨并行与直播弹窗净化](tasks/archive/2026-12/12-29-download-live-enhancements/verification.md)于 2026-12-30 按用户接受的范围归档。
+- last milestone: [Hook 健康与诊断](tasks/archive/2026-12/12-30-hook-health-diagnostics/verification.md) 于 2026-12-30 按用户确认的范围归档。
 - next pulse: on a project-relevant request
 
 ## 2026-12-17 优先级
@@ -36,6 +36,7 @@
 
 | Work | State | Readiness and evidence |
 | --- | --- | --- |
+| [Hook 健康与诊断](tasks/archive/2026-12/12-30-hook-health-diagnostics/prd.md) | archived · `7faac57` | JVM 406 项通过，Android 15 验证三个进程刷新、离线历史、导出和清空。新增连接接收器警告及未测范围见[验收记录](tasks/archive/2026-12/12-30-hook-health-diagnostics/verification.md)。 |
 | [下载增强与直播净化](tasks/archive/2026-12/12-29-download-live-enhancements/prd.md) | archived · `1f8428b` | 导出 JVM 261 项、直播预约 2 项通过。Android 15 完整解码两份样本，验证并行取消、后台返回、预约开关和调查事件。通知权限关闭，无现成缓存，取消可能留下目标文件，档位与实际尺寸可能不同。见[验收记录](tasks/archive/2026-12/12-29-download-live-enhancements/verification.md)。 |
 | README backlog · 2026-12-16 | verified within documented scope; archived | [17 项进度与证据](tasks/archive/2026-12/12-16-readme-backlog/prd.md)。已归档，未验证消息实际送达。 |
 | Unified body copy · 2026-12-17 | archived | [verification](tasks/archive/2026-12/12-17-unified-copy/verification.md) records one switch for comments, dynamics and video intro, exact full-text and selection checks on three entries, old-value migration and explicit-off behaviour, JVM 324/324, Android 79/79 after temporarily disabling Thanox task cleanup (restored), and Lint 0 errors / 21 warnings. The 14:12 xagapro temporary package `d15a5906c2ad1de5dfe4771fe0cb8fec5a1edac873756ef7a85cc4bd66c327f9` confirmed the switch true and 6 hooks; a `BadTokenException` injected before `dialog.show` made the video intro and dynamics fall back to host direct copy and restored the host menu in comments; the system clipboard preview was visible in all three places (no verbatim comparison this round). Source restored; `git diff app` is empty. Remaining body entries, other pages and versions, and release signing are unverified. |
